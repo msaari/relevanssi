@@ -130,6 +130,13 @@ Each document database is full of useless words. All the little words that appea
 == Changelog ==
 * Security: Relevanssi now has tighter controls for membership plugins; in some cases private posts or drafts could show up in the search results with some membership plugins.
 * Security: Block unauthorized access to indexed custom field names.
+* New feature: New filter hook `relevanssi_extract_words_content` filters the post content just before it's split into words when creating the word-based excerpts.
+* New feature: New filter hook `relevanssi_count_matches_word_letters` controls which accented letters are considered included in words when counting word matches in excerpts.
+* Minor fix: Many phrases in one search query no longer causes an out of memory error. Phrase highlighting also works better now, and only highlights the phrase words when they appear as a phrase.
+* Minor fix: Word-based excerpts now try to keep the search term matches more in the middle of the excerpt.
+* Minor fix: Excerpt generation now prioritizes excerpts that match more different words in the search query.
+* Changed behavior: The `relevanssi_excerpt` hook has a third parameter, an array containing more information about the excerpt.
+
 = 4.28.10 =
 * Security: Even more effective block against meta query blind oracle attacks.
 * Security: Block stored cross-site scripting attack through post tags and `relevanssi_the_tags()`.

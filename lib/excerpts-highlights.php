@@ -299,10 +299,11 @@ function relevanssi_do_excerpt( $t_post, $query, $excerpt_length = null, $excerp
 		 *
 		 * @param string $text    The excerpt text.
 		 * @param int    $post_id The post ID.
+		 * @param array  $excerpt The excerpt array.
 		 *
 		 * @return string
 		 */
-		$excerpt['text'] = apply_filters( 'relevanssi_excerpt', $excerpt['text'], $post->ID );
+		$excerpt['text'] = apply_filters( 'relevanssi_excerpt', $excerpt['text'], $post->ID, $excerpt );
 
 		if ( 'no' !== $highlight ) {
 			if ( ! is_admin() || ( defined( 'DOING_AJAX' ) && DOING_AJAX ) ) {
@@ -451,7 +452,7 @@ function relevanssi_create_excerpts( $content, $terms, $query, $excerpt_length =
 	if ( 'chars' === $excerpt_type ) {
 		$prev_count = floor( $excerpt_length / 6 );
 
-		list( $excerpt_text, $best_excerpt_term_hits, $start ) =
+		list( $excerpt_text, $best_excerpt_term_hits, $start, $offset ) =
 		relevanssi_extract_relevant(
 			array_keys( $terms ),
 			$content,
@@ -459,9 +460,10 @@ function relevanssi_create_excerpts( $content, $terms, $query, $excerpt_length =
 			$prev_count
 		);
 		$excerpt    = array(
-			'text'  => $excerpt_text,
-			'hits'  => $best_excerpt_term_hits,
-			'start' => $start,
+			'text'   => $excerpt_text,
+			'hits'   => $best_excerpt_term_hits,
+			'start'  => $start,
+			'offset' => $offset,
 		);
 		$excerpts[] = $excerpt;
 	} elseif ( function_exists( 'relevanssi_extract_multiple_excerpts' ) && get_option( 'relevanssi_max_excerpts', 1 ) > 1 ) {
@@ -471,16 +473,17 @@ function relevanssi_create_excerpts( $content, $terms, $query, $excerpt_length =
 			$excerpt_length
 		);
 	} else {
-		list( $excerpt_text, $best_excerpt_term_hits, $start ) =
+		list( $excerpt_text, $best_excerpt_term_hits, $start, $offset ) =
 		relevanssi_extract_relevant_words(
 			array_keys( $terms ),
 			$content,
 			$excerpt_length
 		);
 		$excerpt    = array(
-			'text'  => $excerpt_text,
-			'hits'  => $best_excerpt_term_hits,
-			'start' => $start,
+			'text'   => $excerpt_text,
+			'hits'   => $best_excerpt_term_hits,
+			'start'  => $start,
+			'offset' => $offset,
 		);
 		$excerpts[] = $excerpt;
 	}
@@ -620,6 +623,9 @@ function relevanssi_highlight_terms( $content, $query, $convert_entities = false
 	 * @param string $query The search query.
 	 */
 	$query = apply_filters( 'relevanssi_highlight_query', $query );
+	if ( is_array( $query ) ) {
+		$query = implode( ' ', $query );
+	}
 
 	// Setting min_word_length to 2, in order to avoid 1-letter highlights.
 	$min_word_length = 2;
@@ -635,14 +641,17 @@ function relevanssi_highlight_terms( $content, $query, $convert_entities = false
 	$remove_stopwords = 'body';
 	$terms            = array_keys(
 		relevanssi_tokenize(
-			$query,
+			relevanssi_remove_quotes( stripslashes( $query ) ),
 			$remove_stopwords,
 			$min_word_length,
 			'search_query'
 		)
 	);
 
+	$no_phrase_query = array();
 	if ( ! is_array( $query ) ) {
+		$no_phrase_query = explode( ' ', relevanssi_strtolower( relevanssi_remove_quotes( stripslashes( $query ) ) ) );
+
 		$query = explode( ' ', relevanssi_strtolower( $query ) );
 	}
 
@@ -651,7 +660,7 @@ function relevanssi_highlight_terms( $content, $query, $convert_entities = false
 		: array();
 
 	$untokenized_terms = array_filter(
-		$query,
+		$no_phrase_query,
 		function ( $value ) use ( $min_word_length, $body_stopwords ) {
 			if ( in_array( $value, $body_stopwords, true ) ) {
 				return false;
@@ -673,17 +682,21 @@ function relevanssi_highlight_terms( $content, $query, $convert_entities = false
 
 	$remove_stopwords = false;
 	$non_phrase_terms = array();
+	$complete_phrases = array();
+	foreach ( $terms as $term ) {
+		$non_phrase_terms[ $term ] = true;
+	}
 	foreach ( $phrases as $phrase ) {
 		$phrase_terms = array_keys( relevanssi_tokenize( $phrase, $remove_stopwords, -1, 'search_query' ) );
 		foreach ( $terms as $term ) {
-			if ( ! in_array( $term, $phrase_terms, true ) ) {
-				$non_phrase_terms[] = $term;
+			if ( in_array( $term, $phrase_terms, true ) ) {
+				unset( $non_phrase_terms[ $term ] );
 			}
 		}
-		$terms   = $non_phrase_terms;
-		$terms[] = $phrase;
+		$complete_phrases[] = $phrase;
 	}
 
+	$terms = array_merge( array_keys( $non_phrase_terms ), $complete_phrases );
 	usort( $terms, 'relevanssi_strlen_sort' );
 
 	$content = strtr( $content, array( "\xC2\xAD" => '' ) );
@@ -1073,58 +1086,69 @@ function relevanssi_extract_locations( $words, $fulltext ) {
 /**
  * Counts how many times the words appear in the text.
  *
+ * The score returned is unique matched words in $words * 1000 + total matched
+ * words. This means that when the score is used to rank excerpts, priority is
+ * given to excerpts with most unique words in them, and ties are broken by the
+ * total number of matched words.
+ *
  * @param array  $words         An array of words.
  * @param string $complete_text The text where to count the words.
  *
- * @return int Number of times the words appear in the text.
+ * @return int Score, see above.
  */
-function relevanssi_count_matches( $words, $complete_text ) {
-	$count = 0;
-	$text  = '';
-
+function relevanssi_count_matches( $words, $complete_text ): int {
 	// Add the space in case the match is the last word in the text.
-	$lowercase_text = relevanssi_strtolower( $complete_text ) . ' ';
+	$lowercase_text  = relevanssi_strtolower( $complete_text ) . ' ';
+	$no_accents_text = remove_accents( $lowercase_text );
 
-	$count_words = count( $words );
-	for ( $t = 0; $t < $count_words; $t++ ) {
-		$word_slice = relevanssi_strtolower(
-			relevanssi_add_accent_variations(
-				preg_quote(
-					$words[ $t ],
-					'/'
-				)
-			)
-		);
-		// Support for wildcard matching (a Premium feature).
-		$word_slice = str_replace(
-			array( '\*', '\?' ),
-			array( '\S*', '.' ),
-			$word_slice
-		);
+	$fuzzy = get_option( 'relevanssi_fuzzy', 'never' );
 
-		if ( 'never' !== get_option( 'relevanssi_fuzzy' ) ) {
-			$regex = "/[\W]{$word_slice}|{$word_slice}[\W]/iu";
-		} else {
-			$regex = "/[\W]{$word_slice}[\W]/iu";
-		}
+	$word_list = str_word_count(
+		$lowercase_text,
+		1,
+		/**
+		 * Modifies the "characters" parameter value used for str_word_count().
+		 *
+		 * @param string $characters List of characters considered word characters.
+		 */
+		apply_filters( 'relevanssi_count_matches_word_letters', 'aáàâäåcçeéèêëiíìîïoóòôõöuúùüûnñ' )
+	);
 
-		$lines = preg_split( $regex, $lowercase_text );
-		if ( $lines && count( $lines ) > 1 ) {
-			$count_lines = count( $lines );
-			for ( $tt = 0; $tt < $count_lines; $tt++ ) {
-				if ( $tt < ( count( $lines ) - 1 ) ) {
-					$text = $text . $lines[ $tt ] . '=***=';
-				} else {
-					$text = $text . $lines[ $tt ];
-				}
-			}
+	$word_counts = array();
+	foreach ( $word_list as $word ) {
+		$word = remove_accents( $word );
+		isset( $word_counts[ $word ] ) ? $word_counts[ $word ]++ : $word_counts[ $word ] = 1;
+		if ( 'always' === $fuzzy ) {
+			$original_word = $word;
+			do {
+				$word = relevanssi_substr( $word, 0, -1 );
+				isset( $word_counts[ $word ] ) ? $word_counts[ $word ]++ : $word_counts[ $word ] = 1;
+			} while ( relevanssi_strlen( $word ) > 0 );
+			$word = $original_word;
+			do {
+				$word = relevanssi_substr( $word, 1 );
+				isset( $word_counts[ $word ] ) ? $word_counts[ $word ]++ : $word_counts[ $word ] = 1;
+			} while ( relevanssi_strlen( $word ) > 0 );
 		}
 	}
 
-	$lines = explode( '=***=', $text );
-	$count = count( $lines ) - 1;
+	$total_count  = 0;
+	$unique_count = 0;
+	foreach ( $words as $word ) {
+		$word = remove_accents( $word );
+		if ( strpos( $word, ' ' ) > 0 ) {
+			// Phrase, check against the whole text.
+			$count = substr_count( $no_accents_text, $word );
+		} else {
+			$count = $word_counts[ $word ] ?? 0;
+		}
+		if ( $count > 0 ) {
+			$total_count += $count;
+			++$unique_count;
+		}
+	}
 
-	return $count;
+	return $unique_count * 1000 + $total_count;
 }
 
 /**
@@ -1205,7 +1229,7 @@ function relevanssi_extract_relevant( $words, $fulltext, $excerpt_length = 300, 
 	$text_length = relevanssi_strlen( $fulltext );
 
 	if ( $text_length <= $excerpt_length ) {
-		return array( $fulltext, 1, 0 );
+		return array( $fulltext, 1, 0, 0 );
 	}
 
 	$locations = relevanssi_extract_locations( $words, $fulltext );
@@ -1227,7 +1251,7 @@ function relevanssi_extract_relevant( $words, $fulltext, $excerpt_length = 300, 
 
 	$besthits = count( relevanssi_extract_locations( $words, $excerpt ) );
 
-	return array( $excerpt, $besthits, $start );
+	return array( $excerpt, $besthits, $start, $startpos );
 }
 
 /**
@@ -1249,7 +1273,18 @@ function relevanssi_extract_relevant_words( $terms, $content, $excerpt_length = 
 		return array( '', 0, false );
 	}
 
-	$words       = array_filter( explode( ' ', $content ) );
+	$words = array_filter(
+		explode(
+			' ',
+			/**
+			 * Filters the post content just before it's split into words when
+			 * creating the word-based excerpts.
+			 *
+			 * @param string $content The post content.
+			 */
+			apply_filters( 'relevanssi_extract_words_content', $content )
+		)
+	);
 	$offset      = 0;
 	$tries       = 0;
 	$excerpt     = '';
@@ -1258,6 +1293,7 @@ function relevanssi_extract_relevant_words( $terms, $content, $excerpt_length = 
 	$gap         = 0;
 
 	$best_excerpt_term_hits = -1;
+	$best_excerpt_offset    = -1;
 
 	$excerpt_candidates = $count_words / $excerpt_length;
 	if ( $excerpt_candidates > 200 ) {
@@ -1291,6 +1327,7 @@ function relevanssi_extract_relevant_words( $terms, $content, $excerpt_length = 
 		$count_matches = relevanssi_count_matches( $terms, $excerpt_slice );
 		if ( $count_matches > 0 && $count_matches > $best_excerpt_term_hits ) {
 			$best_excerpt_term_hits = $count_matches;
+			$best_excerpt_offset    = $offset;
 			$excerpt                = $excerpt_slice;
 			if ( 0 === $offset ) {
 				$start = true;
@@ -1328,6 +1365,18 @@ function relevanssi_extract_relevant_words( $terms, $content, $excerpt_length = 
 		$best_excerpt_term_hits = $result['best_excerpt_term_hits'];
 	}
 
+	$excerpt_data = array(
+		'excerpt'                => $excerpt,
+		'best_excerpt_term_hits' => $best_excerpt_term_hits,
+		'best_excerpt_offset'    => $best_excerpt_offset,
+	);
+
+	relevanssi_adjust_excerpt_position( $excerpt_data, $terms, $excerpt_length, $words );
+
+	$excerpt                = $excerpt_data['excerpt'];
+	$best_excerpt_term_hits = $excerpt_data['best_excerpt_term_hits'];
+	$best_excerpt_offset    = $excerpt_data['best_excerpt_offset'];
+
 	if ( '' === $excerpt ) {
 		/**
 		 * Nothing found, take the beginning of the post. +2, because the first
@@ -1337,9 +1386,10 @@ function relevanssi_extract_relevant_words( $terms, $content, $excerpt_length = 
 		array_pop( $excerpt );
 		$excerpt = implode( ' ', $excerpt );
 		$start   = true;
+		$offset  = 0;
 	}
 
-	return array( trim( $excerpt ), $best_excerpt_term_hits, $start );
+	return array( trim( $excerpt ), $best_excerpt_term_hits, $start, $offset );
 }
 
 /**
@@ -1710,4 +1760,53 @@ function relevanssi_entity_decode( $content, $flags = ENT_QUOTES, $charset = 'UT
 
 	$content = str_replace( 'REL_QUOTE', '&quot;', $content );
 	return $content;
+}
+
+/**
+ * Adjusts the position of the word-based excerpt. If the first matching word
+ * is in the first or the last 1/6th of the excerpt, tries to balance the
+ * excerpt so that the first match is at the 1/6th point. The balanced
+ * excerpt needs to score as many term hits as the original excerpt to be
+ * accepted.
+ *
+ * @param array $excerpt_data    An array containing the excerpt text, the best
+ *                               excerpt offset (in words) and the best excerpt
+ *                               term hit count. Passed as reference.
+ * @param array $terms           An array of search terms.
+ * @param int   $excerpt_length  The excerpt length in words.
+ * @param array $words           The post content as an array of split words.
+ */
+function relevanssi_adjust_excerpt_position( array &$excerpt_data, array $terms, int $excerpt_length, array $words ) {
+	$excerpt_string_length = relevanssi_strlen( $excerpt_data['excerpt'] );
+	if ( $excerpt_string_length < 1 ) {
+		return $excerpt_data;
+	}
+	$distance_to_first_hit = $excerpt_string_length;
+	foreach ( $terms as $term ) {
+		$pos = relevanssi_stripos( $excerpt_data['excerpt'], $term );
+		if ( $pos && $pos < $distance_to_first_hit ) {
+			$distance_to_first_hit = $pos;
+		}
+	}
+	$distance_ratio = $distance_to_first_hit / $excerpt_string_length;
+	if ( $distance_ratio < 0.17 || $distance_ratio > 0.83 ) {
+		// 1/6 ratio seems a good rule of thumb.
+		$distance_to_cover = $excerpt_string_length / 6 - $distance_to_first_hit;
+		$approx_words      = floor( $distance_to_cover / ( $excerpt_string_length / $excerpt_length ) );
+
+		$new_offset = $excerpt_data['best_excerpt_offset'] - $approx_words;
+		if ( count( $words ) - $new_offset < $excerpt_length ) {
+			$new_offset = count( $words ) - $excerpt_length;
+		}
+
+		$candidate = array_slice( $words, $new_offset, $excerpt_length );
+		$candidate = ' ' . implode( ' ', $candidate );
+		$score     = relevanssi_count_matches( $terms, $candidate );
+
+		if ( $score >= $excerpt_data['best_excerpt_term_hits'] ) {
+			$excerpt_data['excerpt']                = $candidate;
+			$excerpt_data['best_excerpt_term_hits'] = $score;
+			$excerpt_data['best_excerpt_offset']    = $new_offset;
+		}
+	}
 }

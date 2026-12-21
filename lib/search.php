@@ -1044,7 +1044,7 @@ function relevanssi_compile_search_args( $query, $q ) {
 	if ( ! empty( $query->query_vars['author_name'] ) ) {
 		$author_object = get_user_by( 'slug', $query->query_vars['author_name'] );
 		if ( $author_object instanceof WP_User ) {
-			$author[] = $author_object->ID;
+			$author = array_merge( $author ?: array(), array( $author_object->ID ) );
 		}
 	}
 
