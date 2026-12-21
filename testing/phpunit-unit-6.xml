@@ -1,0 +1,10 @@
+<?xml version="1.0"?>
+<phpunit bootstrap="bootstrap-unit.php" colors="true"
+         backupGlobals="false" failOnRisky="true" failOnWarning="true">
+  <testsuites>
+    <testsuite name="unit">
+      <directory prefix="test-" suffix=".php">../tests/unit</directory>
+    </testsuite>
+  </testsuites>
+  <filter><whitelist><directory suffix=".php">../lib</directory></whitelist></filter>
+</phpunit>

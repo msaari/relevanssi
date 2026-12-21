@@ -1,0 +1,63 @@
+x-php-build: &php-build
+  context: .
+  dockerfile: testing/Dockerfile
+  args:
+    PHP_IMAGE: ${PHP_IMAGE:-php:8.5-cli-bookworm}
+    PHPUNIT_VERSION: ${PHPUNIT_VERSION:-9.6.38}
+    WORDPRESS_VERSION: ${WORDPRESS_VERSION:-7.1.5}
+    WORDPRESS_TEST_REF: ${WORDPRESS_TEST_REF:-}
+    XDEBUG_VERSION: ${XDEBUG_VERSION-3.5.1}
+
+x-test-settings: &test-settings
+  TEST_FILTER: ${TEST_FILTER:-}
+  TEST_GROUP: ${TEST_GROUP:-}
+  TEST_SEED: ${TEST_SEED:-}
+  TEST_COVERAGE: ${TEST_COVERAGE:-0}
+  TEST_VERBOSE: ${TEST_VERBOSE:-0}
+
+services:
+  test:
+    depends_on:
+      db:
+        condition: service_healthy
+    build:
+      <<: *php-build
+      target: integration
+    environment: *test-settings
+    volumes:
+      - ${TEST_RESULTS_DIR:-./.test-results}:/results
+    networks: [offline]
+
+  unit:
+    build:
+      <<: *php-build
+      target: unit
+    network_mode: none
+    environment: *test-settings
+    volumes:
+      - ${TEST_RESULTS_DIR:-./.test-results}:/results
+
+  db:
+    image: ${DB_IMAGE:-mariadb:10.11}
+    networks: [offline]
+    environment:
+      MYSQL_DATABASE: relevanssi_tests_single
+      MYSQL_USER: relevanssi_tests
+      MYSQL_PASSWORD: relevanssi_tests
+      MYSQL_ROOT_PASSWORD: disposable_test_root
+    tmpfs:
+      - /var/lib/mysql
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          client=$$(command -v mariadb || command -v mysql) &&
+          MYSQL_PWD="$$MYSQL_PASSWORD" "$$client" --host=127.0.0.1
+          --user="$$MYSQL_USER" --execute="SELECT 1"
+      interval: 2s
+      timeout: 4s
+      retries: 60
+
+networks:
+  offline:
+    internal: true

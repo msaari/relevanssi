@@ -19,3 +19,6 @@ Relevanssi translations are handled by the [WordPress translations system](https
 
 # Security policy
 [Security policy can be found here](https://github.com/msaari/relevanssi/blob/master/SECURITY.md).
+
+# Development tests
+See [Testing Relevanssi Free](TESTING.md) to run the Docker suite from this checkout.

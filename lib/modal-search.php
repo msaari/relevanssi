@@ -163,7 +163,7 @@ function relevanssi_get_modal_search( $args = array() ) {
 
 	$id = sanitize_html_class( $modal['id'] );
 	if ( empty( $id ) ) {
-		$id = wp_unique_id( 'relevanssi-modal-search-' );
+		$id = relevanssi_unique_id( 'relevanssi-modal-search-' );
 	}
 
 	$modal['id'] = $id;

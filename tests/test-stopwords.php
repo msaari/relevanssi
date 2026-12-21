@@ -51,7 +51,7 @@ class StopwordTest extends WP_UnitTestCase {
 		$output  = ob_get_clean();
 
 		$this->assertTrue( $success );
-		$this->assertContains( 'All stopwords removed!', $output );
+		$this->assertNotFalse( strpos( $output, 'All stopwords removed!' ) );
 
 		$stopwords = relevanssi_fetch_stopwords();
 		$this->assertEquals( array(), $stopwords );
@@ -66,7 +66,7 @@ class StopwordTest extends WP_UnitTestCase {
 
 		// Adding the stopword should be successful.
 		$this->assertTrue( $success );
-		$this->assertContains( 'Term &#039;content&#039; added to stopwords!', $output );
+		$this->assertNotFalse( strpos( $output, 'Term &#039;content&#039; added to stopwords!' ) );
 
 		$stopwords = relevanssi_fetch_stopwords();
 		$this->assertEquals( array( 'content' ), $stopwords );
@@ -76,7 +76,7 @@ class StopwordTest extends WP_UnitTestCase {
 		$output  = ob_get_clean();
 		// Adding the stopword again should not be successful.
 		$this->assertFalse( $success );
-		$this->assertContains( 'Couldn&#039;t add term &#039;content&#039; to stopwords!', $output );
+		$this->assertNotFalse( strpos( $output, 'Couldn&#039;t add term &#039;content&#039; to stopwords!' ) );
 
 		$this->assertFalse( relevanssi_add_stopword( '' ) );
 
@@ -90,21 +90,21 @@ class StopwordTest extends WP_UnitTestCase {
 
 		// Removing the stopword should work.
 		$this->assertTrue( $success );
-		$this->assertContains( 'Term &#039;content&#039; removed from stopwords!', $output );
+		$this->assertNotFalse( strpos( $output, 'Term &#039;content&#039; removed from stopwords!' ) );
 
 		ob_start();
 		$success = relevanssi_remove_stopword( 'zerbox', $verbose );
 		$output  = ob_get_clean();
 
 		$this->assertFalse( $success );
-		$this->assertContains( 'Couldn&#039;t remove term &#039;zerbox&#039; from stopwords!', $output );
+		$this->assertNotFalse( strpos( $output, 'Couldn&#039;t remove term &#039;zerbox&#039; from stopwords!' ) );
 
 		ob_start();
 		$success = relevanssi_add_stopword( 'alpha,beta,gamma', $verbose );
 		$output  = ob_get_clean();
 
 		$this->assertTrue( $success );
-		$this->assertContains( 'Successfully added 3/3 terms to stopwords!', $output );
+		$this->assertNotFalse( strpos( $output, 'Successfully added 3/3 terms to stopwords!' ) );
 	}
 
 	/**
@@ -115,7 +115,7 @@ class StopwordTest extends WP_UnitTestCase {
 		ob_start();
 		$this->assertEquals( 'no_file', relevanssi_populate_stopwords( true ) );
 		$output = ob_get_clean();
-		$this->assertContains( 'The stopword file for the language &#039;az&#039; doesn&#039;t exist.', $output );
+		$this->assertNotFalse( strpos( $output, 'The stopword file for the language &#039;az&#039; doesn&#039;t exist.' ) );
 		remove_filter( 'locale', array( $this, 'return_az' ) );
 
 		ob_start();
@@ -123,7 +123,7 @@ class StopwordTest extends WP_UnitTestCase {
 		$output   = ob_get_clean();
 
 		$this->assertEquals( 'file', $response );
-		$this->assertContains( 'Added stopwords from the stopword file.', $output );
+		$this->assertNotFalse( strpos( $output, 'Added stopwords from the stopword file.' ) );
 
 		global $wpdb, $relevanssi_variables;
 		$stopword_table = $relevanssi_variables['stopword_table'];
@@ -135,7 +135,7 @@ class StopwordTest extends WP_UnitTestCase {
 		$response = relevanssi_populate_stopwords( true );
 		$output   = ob_get_clean();
 		$this->assertEquals( 'database', $response );
-		$this->assertContains( 'Added stopwords from the database.', $output );
+		$this->assertNotFalse( strpos( $output, 'Added stopwords from the database.' ) );
 	}
 
 	/**

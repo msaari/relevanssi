@@ -1,0 +1,37 @@
+name: Tests
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  offline:
+    name: Offline tests (${{ matrix.environment }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        environment: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["current","minimum","php71-wp65","wp53","php72","php73","php74","php80","php81","php82","php83","php84","mysql","preview"]' || '["current","minimum"]') }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Run offline tests
+        env:
+          TEST_ENVIRONMENT: ${{ matrix.environment }}
+        run: sh ./test.sh "$TEST_ENVIRONMENT"
+      - name: Collect test reports
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: tests-${{ matrix.environment }}
+          path: .test-results/
+          include-hidden-files: true
+          if-no-files-found: ignore
+      - name: Clean up test containers
+        if: always()
+        run: docker compose down

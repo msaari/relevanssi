@@ -1,0 +1,11 @@
+<?xml version="1.0"?>
+<phpunit bootstrap="bootstrap-wordpress.php" colors="true"
+         backupGlobals="false" failOnRisky="true" failOnWarning="true">
+  <testsuites>
+    <testsuite name="single">
+      <directory prefix="test-" suffix=".php">../tests</directory>
+      <exclude>../tests/unit</exclude>
+    </testsuite>
+  </testsuites>
+  <coverage><include><directory suffix=".php">../lib</directory></include></coverage>
+</phpunit>
