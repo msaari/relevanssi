@@ -139,7 +139,7 @@ function relevanssi_search_form( $atts, $modal_context = false ) {
 						if ( isset( $post_type_objects[ $post_type ] ) ) {
 							if ( $modal_context ) {
 								$post_type_class = sanitize_html_class( $post_type );
-								$post_type_id    = 'relevanssi-search-post-type-' . $post_type_class . '-' . wp_unique_id();
+								$post_type_id    = 'relevanssi-search-post-type-' . $post_type_class . '-' . relevanssi_unique_id();
 								$post_type_label = $post_type_objects[ $post_type ]->name;
 								if ( isset( $post_type_objects[ $post_type ]->labels->name ) ) {
 									$post_type_label = $post_type_objects[ $post_type ]->labels->name;
