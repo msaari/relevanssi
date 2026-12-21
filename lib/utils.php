@@ -1741,3 +1741,18 @@ function relevanssi_validate_taxonomy( $taxonomy ) {
 	}
 	return '';
 }
+
+/**
+ * Generates a request-local ID on WordPress versions that predate wp_unique_id().
+ *
+ * @param string $prefix Optional prefix to distinguish elements.
+ * @return string Generated ID.
+ */
+function relevanssi_unique_id( string $prefix = '' ): string {
+	if ( function_exists( 'wp_unique_id' ) ) {
+		return wp_unique_id( $prefix );
+	}
+
+	static $id = 0;
+	return $prefix . ++$id;
+}
