@@ -128,6 +128,7 @@ Each document database is full of useless words. All the little words that appea
 * John Calahan for extensive 4.0 beta testing.
 
 == Changelog ==
+* Security: Block unauthorized access to indexed custom field names.
 = 4.28.10 =
 * Security: Even more effective block against meta query blind oracle attacks.
 * Security: Block stored cross-site scripting attack through post tags and `relevanssi_the_tags()`.

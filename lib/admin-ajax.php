@@ -707,6 +707,7 @@ function relevanssi_update_counts() {
  * @uses relevanssi_list_all_indexed_custom_fields()
  */
 function relevanssi_list_custom_fields() {
+	relevanssi_current_user_can_access_options();
 	$response = relevanssi_list_all_indexed_custom_fields();
 
 	echo wp_json_encode( $response );
