@@ -5,12 +5,14 @@
  * @package Relevanssi
  */
 
+require_once dirname( __DIR__ ) . '/testing/wordpress-test-case.php';
+
 /**
  * Verifies optional ranking through actual WordPress searches.
  *
  * @group searching
  */
-class TermBalanceSearchTest extends WP_UnitTestCase {
+class TermBalanceSearchTest extends Relevanssi_WP_Test_Case {
 	/**
 	 * Install the schema without relying on another test class.
 	 */
@@ -23,8 +25,8 @@ class TermBalanceSearchTest extends WP_UnitTestCase {
 	/**
 	 * Isolate scoring from site configuration.
 	 */
-	public function setUp() {
-		parent::setUp();
+	public function set_up() {
+		parent::set_up();
 		foreach ( array(
 			'relevanssi_min_word_length'     => 2,
 			'relevanssi_content_boost'       => 1,
@@ -46,9 +48,9 @@ class TermBalanceSearchTest extends WP_UnitTestCase {
 	/**
 	 * Never leave an optional ranking callback active for other tests.
 	 */
-	public function tearDown() {
+	public function tear_down() {
 		self::disable_recipe();
-		parent::tearDown();
+		parent::tear_down();
 	}
 
 	/**

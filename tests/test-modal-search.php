@@ -5,10 +5,12 @@
  * @package Relevanssi_Premium
  */
 
+require_once dirname( __DIR__ ) . '/testing/wordpress-test-case.php';
+
 /**
  * Test Relevanssi modal search forms.
  */
-class ModalSearchTest extends WP_UnitTestCase {
+class ModalSearchTest extends Relevanssi_WP_Test_Case {
 	/**
 	 * Installs the Relevanssi database tables used by post cleanup hooks.
 	 */
@@ -19,18 +21,18 @@ class ModalSearchTest extends WP_UnitTestCase {
 	/**
 	 * Provides predictable search form markup.
 	 */
-	public function setUp() {
-		parent::setUp();
+	public function set_up() {
+		parent::set_up();
 		add_filter( 'get_search_form', array( $this, 'base_search_form' ) );
 	}
 
 	/**
 	 * Removes the search form filter.
 	 */
-	public function tearDown() {
+	public function tear_down() {
 		remove_filter( 'get_search_form', array( $this, 'base_search_form' ) );
 		unset( $GLOBALS['relevanssi_modal_search_menu_dialog'] );
-		parent::tearDown();
+		parent::tear_down();
 	}
 
 	/**
@@ -39,12 +41,12 @@ class ModalSearchTest extends WP_UnitTestCase {
 	public function test_modal_search_shortcode() {
 		$html = do_shortcode( '[relevanssi_modal_search id="catalog-search" label="Find products" modal_label="Search the catalog" post_types="product"]' );
 
-		$this->assertStringContainsString( 'data-relevanssi-modal-search="catalog-search"', $html );
-		$this->assertStringContainsString( 'aria-haspopup="dialog"', $html );
-		$this->assertStringContainsString( '<dialog id="catalog-search"', $html );
-		$this->assertStringContainsString( 'aria-labelledby="catalog-search-title"', $html );
-		$this->assertStringContainsString( 'Search the catalog', $html );
-		$this->assertStringContainsString( "name='post_types' value='product'", $html );
+		$this->assertNotFalse( strpos( $html, 'data-relevanssi-modal-search="catalog-search"' ) );
+		$this->assertNotFalse( strpos( $html, 'aria-haspopup="dialog"' ) );
+		$this->assertNotFalse( strpos( $html, '<dialog id="catalog-search"' ) );
+		$this->assertNotFalse( strpos( $html, 'aria-labelledby="catalog-search-title"' ) );
+		$this->assertNotFalse( strpos( $html, 'Search the catalog' ) );
+		$this->assertNotFalse( strpos( $html, "name='post_types' value='product'" ) );
 	}
 
 	/**
@@ -59,8 +61,8 @@ class ModalSearchTest extends WP_UnitTestCase {
 			)
 		);
 
-		$this->assertStringContainsString( '<span class="screen-reader-text">Open search</span>', $html );
-		$this->assertStringContainsString( 'aria-hidden="true"', $html );
+		$this->assertNotFalse( strpos( $html, '<span class="screen-reader-text">Open search</span>' ) );
+		$this->assertNotFalse( strpos( $html, 'aria-hidden="true"' ) );
 	}
 
 	/**
@@ -69,8 +71,8 @@ class ModalSearchTest extends WP_UnitTestCase {
 	public function test_shortcode_boolean_values() {
 		$html = do_shortcode( '[relevanssi_modal_search id="text-search" icon="false" trigger="true"]' );
 
-		$this->assertStringNotContainsString( 'relevanssi-modal-search__trigger--icon', $html );
-		$this->assertStringContainsString( 'data-relevanssi-modal-search="text-search"', $html );
+		$this->assertFalse( strpos( $html, 'relevanssi-modal-search__trigger--icon' ) );
+		$this->assertNotFalse( strpos( $html, 'data-relevanssi-modal-search="text-search"' ) );
 	}
 
 	/**
@@ -98,14 +100,14 @@ class ModalSearchTest extends WP_UnitTestCase {
 			)
 		);
 
-		$this->assertStringContainsString( 'class="relevanssi-search-form__checklist relevanssi-search-form__checklist--category"', $html );
-		$this->assertStringContainsString( '<ul class="categorychecklist form-no-clear">', $html );
-		$this->assertStringContainsString( '<legend>Filter by Categories</legend>', $html );
-		$this->assertStringContainsString( 'class="relevanssi-search-form__field"', $html );
-		$this->assertStringContainsString( 'Filter by Tags', $html );
-		$this->assertStringContainsString( 'class="post_types relevanssi-search-form__post-types"', $html );
-		$this->assertStringContainsString( '<legend>Post types</legend>', $html );
-		$this->assertStringContainsString( 'relevanssi-search-form__choice', $html );
+		$this->assertNotFalse( strpos( $html, 'class="relevanssi-search-form__checklist relevanssi-search-form__checklist--category"' ) );
+		$this->assertNotFalse( strpos( $html, '<ul class="categorychecklist form-no-clear">' ) );
+		$this->assertNotFalse( strpos( $html, '<legend>Filter by Categories</legend>' ) );
+		$this->assertNotFalse( strpos( $html, 'class="relevanssi-search-form__field"' ) );
+		$this->assertNotFalse( strpos( $html, 'Filter by Tags' ) );
+		$this->assertNotFalse( strpos( $html, 'class="post_types relevanssi-search-form__post-types"' ) );
+		$this->assertNotFalse( strpos( $html, '<legend>Post types</legend>' ) );
+		$this->assertNotFalse( strpos( $html, 'relevanssi-search-form__choice' ) );
 	}
 
 	/**
@@ -114,8 +116,8 @@ class ModalSearchTest extends WP_UnitTestCase {
 	public function test_theme_button_classes() {
 		$html = do_shortcode( '[relevanssi_modal_search id="theme-search" button_class="theme-button button--search"]' );
 
-		$this->assertStringContainsString( 'relevanssi-modal-search__trigger wp-element-button theme-button button--search', $html );
-		$this->assertStringNotContainsString( "name='button_class'", $html );
+		$this->assertNotFalse( strpos( $html, 'relevanssi-modal-search__trigger wp-element-button theme-button button--search' ) );
+		$this->assertFalse( strpos( $html, "name='button_class'" ) );
 	}
 
 	/**

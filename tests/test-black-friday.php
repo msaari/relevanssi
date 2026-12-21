@@ -5,8 +5,10 @@
  * @package Relevanssi
  */
 
+require_once dirname( __DIR__ ) . '/testing/wordpress-test-case.php';
+
 /** Tests shared code against Premium and an extracted Free package. */
-class BlackFridayTest extends WP_Ajax_UnitTestCase {
+class BlackFridayTest extends Relevanssi_WP_Ajax_Test_Case {
 	/** Installs plugin tables in the disposable test database. */
 	public static function wpSetUpBeforeClass() {
 		relevanssi_install();
@@ -28,8 +30,8 @@ class BlackFridayTest extends WP_Ajax_UnitTestCase {
 	private $end;
 
 	/** Establishes a Free-capable administrator context. */
-	public function setUp() {
-		parent::setUp();
+	public function set_up() {
+		parent::set_up();
 		$campaign    = relevanssi_black_friday_campaign();
 		$timezone    = new DateTimeZone( $campaign['timezone'] );
 		$this->start = ( new DateTimeImmutable( $campaign['start'], $timezone ) )->getTimestamp();
@@ -50,12 +52,12 @@ class BlackFridayTest extends WP_Ajax_UnitTestCase {
 	}
 
 	/** Restores request and script state. */
-	public function tearDown() {
+	public function tear_down() {
 		$_POST = array();
 		unset( $_REQUEST['security'] );
 		wp_dequeue_script( 'relevanssi_upgrade_panels' );
 		wp_dequeue_script( 'relevanssi_cyber_week_offer' );
-		parent::tearDown();
+		parent::tear_down();
 	}
 
 	/**
@@ -138,22 +140,22 @@ class BlackFridayTest extends WP_Ajax_UnitTestCase {
 			$this->assertFalse( wp_script_is( 'relevanssi_cyber_week_offer', 'enqueued' ) );
 			return;
 		}
-		$this->assertContains( 'data-relevanssi-upgrade-panel="black-friday-2026"', $output );
-		$this->assertContains( ' open', $output );
-		$this->assertContains( '<summary>Black Friday Week offer</summary>', $output );
-		$this->assertContains( '30% OFF', wp_strip_all_tags( $output ) );
-		$this->assertContains( '(taxes may apply at checkout)', wp_strip_all_tags( $output ) );
-		$this->assertContains( 'BLACKFRIDAY30', $output );
-		$this->assertContains( 'Offer ends December 1, 2026', $output );
-		$this->assertContains( 'href="' . esc_url( 'https://www.relevanssi.com/buy-premium?utm_source=relevanssi_free&utm_medium=plugin_admin&utm_campaign=cyber_week_2026' ) . '"', $output );
-		$this->assertNotContains( 'FREE2026', $output );
-		$this->assertNotContains( 'notice-dismiss', $output );
+		$this->assertNotFalse( strpos( $output, 'data-relevanssi-upgrade-panel="black-friday-2026"' ) );
+		$this->assertNotFalse( strpos( $output, ' open' ) );
+		$this->assertNotFalse( strpos( $output, '<summary>Black Friday Week offer</summary>' ) );
+		$this->assertNotFalse( strpos( wp_strip_all_tags( $output ), '30% OFF' ) );
+		$this->assertNotFalse( strpos( wp_strip_all_tags( $output ), '(taxes may apply at checkout)' ) );
+		$this->assertNotFalse( strpos( $output, 'BLACKFRIDAY30' ) );
+		$this->assertNotFalse( strpos( $output, 'Offer ends December 1, 2026' ) );
+		$this->assertNotFalse( strpos( $output, 'href="' . esc_url( 'https://www.relevanssi.com/buy-premium?utm_source=relevanssi_free&utm_medium=plugin_admin&utm_campaign=cyber_week_2026' ) . '"' ) );
+		$this->assertFalse( strpos( $output, 'FREE2026' ) );
+		$this->assertFalse( strpos( $output, 'notice-dismiss' ) );
 		$this->assertTrue( wp_script_is( 'relevanssi_upgrade_panels', 'enqueued' ) );
-		$this->assertContains( 'relevanssi-campaign-offer', $output );
-		$this->assertContains( 'class="rv-cw-discount">30% OFF', $output );
-		$this->assertContains( '<span class="rv-cw-now">€70</span>', $output );
-		$this->assertContains( '<span class="rv-cw-code">BLACKFRIDAY30</span>', $output );
-		$this->assertContains( 'data-rv-copy data-coupon="BLACKFRIDAY30"', $output );
+		$this->assertNotFalse( strpos( $output, 'relevanssi-campaign-offer' ) );
+		$this->assertNotFalse( strpos( $output, 'class="rv-cw-discount">30% OFF' ) );
+		$this->assertNotFalse( strpos( $output, '<span class="rv-cw-now">€70</span>' ) );
+		$this->assertNotFalse( strpos( $output, '<span class="rv-cw-code">BLACKFRIDAY30</span>' ) );
+		$this->assertNotFalse( strpos( $output, 'data-rv-copy data-coupon="BLACKFRIDAY30"' ) );
 		$this->assertTrue( wp_script_is( 'relevanssi_cyber_week_offer', 'enqueued' ) );
 	}
 
@@ -163,7 +165,7 @@ class BlackFridayTest extends WP_Ajax_UnitTestCase {
 		ob_start();
 		relevanssi_upgrade_panel_attributes( 'black-friday-2026' );
 		$output = ob_get_clean();
-		$this->assertContains( 'data-state-url="' . esc_url( admin_url( 'admin-ajax.php', 'relative' ) ) . '"', $output );
+		$this->assertNotFalse( strpos( $output, 'data-state-url="' . esc_url( admin_url( 'admin-ajax.php', 'relative' ) ) . '"' ) );
 	}
 
 	/** Prices must survive the HTML template without mojibake or literal tab entities. */
@@ -171,10 +173,10 @@ class BlackFridayTest extends WP_Ajax_UnitTestCase {
 		ob_start();
 		relevanssi_render_black_friday_offer( relevanssi_black_friday_campaign() );
 		$output = ob_get_clean();
-		$this->assertContains( '>€70</span>', $output );
-		$this->assertContains( '>€100</span>', $output );
-		$this->assertNotContains( 'â', $output );
-		$this->assertNotContains( '&#x9;', $output );
+		$this->assertNotFalse( strpos( $output, '>€70</span>' ) );
+		$this->assertNotFalse( strpos( $output, '>€100</span>' ) );
+		$this->assertFalse( strpos( $output, 'â' ) );
+		$this->assertFalse( strpos( $output, '&#x9;' ) );
 	}
 
 	/** Every settings tab shares the campaign without duplicating Overview. */
@@ -215,12 +217,12 @@ class BlackFridayTest extends WP_Ajax_UnitTestCase {
 		$_REQUEST['rlv_tab'] = 'searching';
 		ob_start();
 		relevanssi_options_form( $this->end );
-		$this->assertNotContains( 'data-relevanssi-upgrade-panel="', ob_get_clean() );
+		$this->assertFalse( strpos( ob_get_clean(), 'data-relevanssi-upgrade-panel="' ) );
 		if ( relevanssi_is_premium() ) {
 			update_option( 'relevanssi_api_key', 'active-campaign-test-key' );
 			ob_start();
 			relevanssi_options_form( $this->start );
-			$this->assertNotContains( 'data-relevanssi-upgrade-panel="', ob_get_clean() );
+			$this->assertFalse( strpos( ob_get_clean(), 'data-relevanssi-upgrade-panel="' ) );
 			relevanssi_premium_record_campaign_license_result(
 				'active-campaign-test-key',
 				array(
@@ -230,7 +232,7 @@ class BlackFridayTest extends WP_Ajax_UnitTestCase {
 			);
 			ob_start();
 			relevanssi_options_form( $this->start );
-			$this->assertNotContains( 'data-relevanssi-upgrade-panel="black-friday-2026"', ob_get_clean() );
+			$this->assertFalse( strpos( ob_get_clean(), 'data-relevanssi-upgrade-panel="black-friday-2026"' ) );
 		}
 		remove_filter( 'relevanssi_tabs', $filter );
 		unset( $_REQUEST['rlv_tab'] );
@@ -243,10 +245,10 @@ class BlackFridayTest extends WP_Ajax_UnitTestCase {
 		ob_start();
 		relevanssi_render_black_friday_offer( $campaign );
 		$output = ob_get_clean();
-		$this->assertContains( '&lt;img src=x onerror=alert(1)&gt;', $output );
-		$this->assertNotContains( '<img', $output );
-		$this->assertContains( 'class="rv-cw-discount">30% OFF', $output );
-		$this->assertContains( 'taxes may apply at checkout', $output );
+		$this->assertNotFalse( strpos( $output, '&lt;img src=x onerror=alert(1)&gt;' ) );
+		$this->assertFalse( strpos( $output, '<img' ) );
+		$this->assertNotFalse( strpos( $output, 'class="rv-cw-discount">30% OFF' ) );
+		$this->assertNotFalse( strpos( $output, 'taxes may apply at checkout' ) );
 	}
 
 	/** The regular offer can be collapsed separately from the campaign. */
@@ -255,13 +257,13 @@ class BlackFridayTest extends WP_Ajax_UnitTestCase {
 		update_user_meta( get_current_user_id(), 'relevanssi_black_friday_2026_dismissed', '1' );
 		foreach ( array( $this->start - 1, $this->end ) as $instant ) {
 			$output = $this->sidebar( $instant );
-			$this->assertContains( 'FREE2026', $output );
-			$this->assertNotContains( 'BLACKFRIDAY30', $output );
-			$this->assertContains( 'data-relevanssi-upgrade-panel="offer"', $output );
-			$this->assertContains( ' open', $output );
+			$this->assertNotFalse( strpos( $output, 'FREE2026' ) );
+			$this->assertFalse( strpos( $output, 'BLACKFRIDAY30' ) );
+			$this->assertNotFalse( strpos( $output, 'data-relevanssi-upgrade-panel="offer"' ) );
+			$this->assertNotFalse( strpos( $output, ' open' ) );
 		}
 		$this->assertTrue( $this->save_panel( 'offer', 'collapsed' )['success'] );
-		$this->assertNotContains( ' open', $this->sidebar( $this->end ) );
+		$this->assertFalse( strpos( $this->sidebar( $this->end ), ' open' ) );
 	}
 
 	/** Closing the regular offer must never suppress the new campaign. */
@@ -269,22 +271,22 @@ class BlackFridayTest extends WP_Ajax_UnitTestCase {
 		$this->require_free();
 		$this->assertTrue( $this->save_panel( 'offer', 'collapsed' )['success'] );
 		$this->assertTrue( $this->save_panel( 'features', 'collapsed' )['success'] );
-		$this->assertNotContains( ' open', $this->sidebar( $this->start - 1 ) );
+		$this->assertFalse( strpos( $this->sidebar( $this->start - 1 ), ' open' ) );
 
 		foreach ( array( $this->start, $this->start + 1 ) as $instant ) {
 			$output = $this->sidebar( $instant );
-			$this->assertContains( 'data-relevanssi-upgrade-panel="black-friday-2026"', $output );
-			$this->assertContains( ' open', $output );
-			$this->assertContains( 'BLACKFRIDAY30', $output );
-			$this->assertNotContains( 'FREE2026', $output );
+			$this->assertNotFalse( strpos( $output, 'data-relevanssi-upgrade-panel="black-friday-2026"' ) );
+			$this->assertNotFalse( strpos( $output, ' open' ) );
+			$this->assertNotFalse( strpos( $output, 'BLACKFRIDAY30' ) );
+			$this->assertFalse( strpos( $output, 'FREE2026' ) );
 		}
 		$this->assertTrue( relevanssi_upgrade_panel_is_collapsed( 'features' ) );
 
 		$this->assertTrue( $this->save_panel( 'black-friday-2026', 'collapsed' )['success'] );
-		$this->assertNotContains( ' open', $this->sidebar( $this->start + 2 ) );
+		$this->assertFalse( strpos( $this->sidebar( $this->start + 2 ), ' open' ) );
 		$output = $this->sidebar( $this->end );
-		$this->assertContains( 'FREE2026', $output );
-		$this->assertNotContains( ' open', $output );
+		$this->assertNotFalse( strpos( $output, 'FREE2026' ) );
+		$this->assertFalse( strpos( $output, ' open' ) );
 	}
 
 	/** Previous campaign dismissals remain collapsed and can be reopened. */
@@ -292,10 +294,10 @@ class BlackFridayTest extends WP_Ajax_UnitTestCase {
 		$this->require_free();
 		update_user_meta( get_current_user_id(), 'relevanssi_black_friday_2026_dismissed', '1' );
 		$output = $this->sidebar( $this->start );
-		$this->assertContains( '<summary>Black Friday Week offer</summary>', $output );
-		$this->assertNotContains( ' open', $output );
+		$this->assertNotFalse( strpos( $output, '<summary>Black Friday Week offer</summary>' ) );
+		$this->assertFalse( strpos( $output, ' open' ) );
 		$this->assertTrue( $this->save_panel( 'black-friday-2026', 'expanded' )['success'] );
-		$this->assertContains( ' open', $this->sidebar( $this->start ) );
+		$this->assertNotFalse( strpos( $this->sidebar( $this->start ), ' open' ) );
 	}
 
 	/** Panel preferences are independent, persistent, and per user. */
@@ -332,8 +334,8 @@ class BlackFridayTest extends WP_Ajax_UnitTestCase {
 		$this->assertSame( 1, $panels->length );
 		$this->assertFalse( $panels->item( 0 )->hasAttribute( 'open' ) );
 		$summary = $xpath->evaluate( 'string(//details[@id="card-license-upsell"]/summary)' );
-		$this->assertContains( 'Unlock Professional Search Power', $summary );
-		$this->assertContains( 'Using Standard Edition', $summary );
+		$this->assertNotFalse( strpos( $summary, 'Unlock Professional Search Power' ) );
+		$this->assertNotFalse( strpos( $summary, 'Using Standard Edition' ) );
 		$this->assertSame( 1, $xpath->query( '//details[@id="card-license-upsell"]/summary/span[contains(@style,"#d63638")]' )->length );
 		$this->assertSame( 1, $xpath->query( '//details[@id="relevanssi-upgrade-offer"][@open]' )->length );
 	}
@@ -369,14 +371,14 @@ class BlackFridayTest extends WP_Ajax_UnitTestCase {
 		ob_start();
 		relevanssi_overview_tab();
 		$output = ob_get_clean();
-		$this->assertContains( 'Documentation Links', $output );
-		$this->assertContains( 'https://www.relevanssi.com/knowledge-base/', $output );
-		$this->assertContains( 'https://www.relevanssi.com/user-manual/', $output );
-		$this->assertContains( 'Leave a review', $output );
-		$this->assertContains( 'positive experience with Relevanssi,', $output );
-		$this->assertNotContains( 'positive experience with Relevanssi Premium,', $output );
-		$this->assertNotContains( 'Otherwise send us a support message', $output );
-		$this->assertNotContains( 'Premium Help Desk', $output );
+		$this->assertNotFalse( strpos( $output, 'Documentation Links' ) );
+		$this->assertNotFalse( strpos( $output, 'https://www.relevanssi.com/knowledge-base/' ) );
+		$this->assertNotFalse( strpos( $output, 'https://www.relevanssi.com/user-manual/' ) );
+		$this->assertNotFalse( strpos( $output, 'Leave a review' ) );
+		$this->assertNotFalse( strpos( $output, 'positive experience with Relevanssi,' ) );
+		$this->assertFalse( strpos( $output, 'positive experience with Relevanssi Premium,' ) );
+		$this->assertFalse( strpos( $output, 'Otherwise send us a support message' ) );
+		$this->assertFalse( strpos( $output, 'Premium Help Desk' ) );
 	}
 
 	/** Resource cards share grid rows instead of two independently sized columns. */
@@ -486,7 +488,7 @@ class BlackFridayTest extends WP_Ajax_UnitTestCase {
 			ob_start();
 			do_action( 'admin_notices' );
 			$output = ob_get_clean();
-			$this->assertNotContains( 'data-relevanssi-upgrade-panel', $output );
+			$this->assertFalse( strpos( $output, 'data-relevanssi-upgrade-panel' ) );
 			$this->assertFalse( wp_script_is( 'relevanssi_upgrade_panels', 'enqueued' ) );
 		}
 	}
@@ -504,7 +506,7 @@ class BlackFridayTest extends WP_Ajax_UnitTestCase {
 		try {
 			$this->assertTrue( current_user_can( 'manage_options' ) );
 			$this->assertTrue( relevanssi_upgrade_panel_is_collapsed( 'black-friday-2026' ) );
-			$this->assertNotContains( ' open', $this->sidebar( $this->start ) );
+			$this->assertFalse( strpos( $this->sidebar( $this->start ), ' open' ) );
 		} finally {
 			restore_current_blog();
 		}

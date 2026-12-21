@@ -419,7 +419,7 @@ class FunctionTest extends WP_UnitTestCase {
 
 		$this->assertDiscardWhitespace(
 			" AND relevanssi.doc IN ( SELECT DISTINCT(ID) FROM {$wpdb->prefix}posts WHERE 1  AND (
-				( YEAR( {$wpdb->prefix}posts.post_date ) = 2012 AND MONTH( {$wpdb->prefix}posts.post_date ) = 12 AND DAYOFMONTH( wptests_posts.post_date ) = 12 )
+				( YEAR( {$wpdb->prefix}posts.post_date ) = 2012 AND MONTH( {$wpdb->prefix}posts.post_date ) = 12 AND DAYOFMONTH( {$wpdb->prefix}posts.post_date ) = 12 )
 			  ) )",
 			relevanssi_process_date_query( new WP_Date_Query( $date_query ) )
 		);
@@ -542,7 +542,7 @@ class FunctionTest extends WP_UnitTestCase {
 
 			update_option( 'relevanssi_recency_bonus', $bonus_before_test );
 		} else {
-			$this->assertTrue( true );
+			$this->markTestSkipped( 'Recency bonus is a Premium feature.' );
 		}
 	}
 
@@ -918,10 +918,7 @@ class FunctionTest extends WP_UnitTestCase {
 		);
 		$query->parse_query( $args );
 
-		$this->assertContains(
-			'WHERE 1=2',
-			relevanssi_prevent_default_request( $request, $query )
-		);
+		$this->assertNotFalse( strpos( relevanssi_prevent_default_request( $request, $query ), 'WHERE 1=2' ) );
 
 		update_option( 'relevanssi_index_image_files', 'off' );
 
@@ -1001,10 +998,7 @@ class FunctionTest extends WP_UnitTestCase {
 		);
 		$query->parse_query( $args );
 
-		$this->assertContains(
-			'WHERE 1=2',
-			relevanssi_prevent_default_request( $request, $query )
-		);
+		$this->assertNotFalse( strpos( relevanssi_prevent_default_request( $request, $query ), 'WHERE 1=2' ) );
 
 		remove_filter( 'relevanssi_prevent_default_request', '__return_true' );
 
@@ -1018,10 +1012,7 @@ class FunctionTest extends WP_UnitTestCase {
 		$screen                    = WP_Screen::get( 'edit-post' );
 		$GLOBALS['current_screen'] = $screen;
 
-		$this->assertContains(
-			'WHERE 1=2',
-			relevanssi_prevent_default_request( $request, $query )
-		);
+		$this->assertNotFalse( strpos( relevanssi_prevent_default_request( $request, $query ), 'WHERE 1=2' ) );
 
 		$args = array(
 			's'         => 'search',

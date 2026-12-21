@@ -5,15 +5,17 @@
  * @package Relevanssi_Premium
  */
 
+require_once dirname( __DIR__ ) . '/testing/wordpress-test-case.php';
+
 /**
  * Tests that indexing preserves WPML's get_term filter state.
  */
-class WPMLTest extends WP_UnitTestCase {
+class WPMLTest extends Relevanssi_WP_Test_Case {
 	/**
 	 * Loads the compatibility functions and installs a fake SitePress instance.
 	 */
-	public function setUp() {
-		parent::setUp();
+	public function set_up() {
+		parent::set_up();
 		require_once dirname( __DIR__ ) . '/lib/compatibility/wpml.php';
 		remove_filter( 'relevanssi_hits_filter', 'relevanssi_wpml_filter', 9 );
 		remove_filter( 'relevanssi_tag_before_tokenize', 'relevanssi_wpml_term_fix', 10 );
@@ -35,12 +37,12 @@ class WPMLTest extends WP_UnitTestCase {
 	/**
 	 * Removes the fake callback and SitePress instance.
 	 */
-	public function tearDown() {
+	public function tear_down() {
 		remove_filter( 'get_term', array( $GLOBALS['sitepress'], 'get_term_adjust_id' ), 1 );
 		remove_action( 'relevanssi_pre_index_taxonomies', 'relevanssi_disable_wpml_terms' );
 		remove_action( 'relevanssi_post_index_taxonomies', 'relevanssi_enable_wpml_terms' );
 		unset( $GLOBALS['sitepress'] );
-		parent::tearDown();
+		parent::tear_down();
 	}
 
 	/**

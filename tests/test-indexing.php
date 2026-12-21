@@ -6,10 +6,36 @@
  * @author  Mikko Saari
  */
 
+require_once dirname( __DIR__ ) . '/testing/wordpress-test-case.php';
+
 /**
  * Test Relevanssi indexing.
  */
-class IndexingTest extends WP_UnitTestCase {
+class IndexingTest extends Relevanssi_WP_Test_Case {
+	public function set_up() {
+		parent::set_up();
+		add_filter( 'query', array( $this, 'keep_index_queries_transactional' ) );
+	}
+
+	public function tear_down() {
+		remove_filter( 'query', array( $this, 'keep_index_queries_transactional' ) );
+		parent::tear_down();
+	}
+
+	public function keep_index_queries_transactional( string $query ): string {
+		global $relevanssi_variables;
+		$table = $relevanssi_variables['relevanssi_table'];
+
+		// Index maintenance must not commit fixture changes outside WordPress's test transaction.
+		if ( "TRUNCATE TABLE $table" === $query ) {
+			return "DELETE FROM $table";
+		}
+		if ( "ANALYZE TABLE $table" === $query ) {
+			return 'SELECT 1';
+		}
+		return $query;
+	}
+
 	/**
 	 * Installs Relevanssi.
 	 */
@@ -73,7 +99,6 @@ class IndexingTest extends WP_UnitTestCase {
 		$post_rows = $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM $relevanssi_table WHERE doc = %d", $delete_post_id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 		$this->assertEquals( 0, $post_rows, 'There should be zero rows for this post.' );
 
-		return $post_ids;
 	}
 
 	/**
@@ -81,11 +106,8 @@ class IndexingTest extends WP_UnitTestCase {
 	 *
 	 * Creates some comments and sees if they get indexed.
 	 *
-	 * @depends test_indexing
-	 *
-	 * @param array $post_ids An array of post IDs in the index.
 	 */
-	public function test_comments( $post_ids ) {
+	public function test_comments() {
 		global $wpdb, $relevanssi_variables;
 		$relevanssi_table = $relevanssi_variables['relevanssi_table'];
 		// phpcs:disable WordPress.WP.PreparedSQL
@@ -93,17 +115,23 @@ class IndexingTest extends WP_UnitTestCase {
 		// It's necessary to hook comment indexing to 'wp_insert_comment'. It's
 		// usually hooked to 'comment_post', but that doesn't trigger from the
 		// factory.
-		add_action( 'wp_insert_comment', 'relevanssi_index_comment' );
-
 		// Enable comment indexing.
 		update_option( 'relevanssi_index_comments', 'normal' );
 
 		// Get a post ID and add some comments to it.
-		$comment_post_id = array_pop( $post_ids );
-		$this->factory->comment->create_many( 10, array( 'comment_post_ID' => $comment_post_id ) );
+		$comment_post_id = self::factory()->post->create();
+		add_action( 'wp_insert_comment', 'relevanssi_index_comment' );
+		try {
+			$this->factory->comment->create_many(
+				10,
+				array( 'comment_post_ID' => $comment_post_id, 'comment_content' => 'fixturecomment' )
+			);
+		} finally {
+			remove_action( 'wp_insert_comment', 'relevanssi_index_comment' );
+		}
 
-		$comment_rows = $wpdb->get_var( "SELECT COUNT(*) FROM $relevanssi_table WHERE term='comment'" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-		$this->assertEquals( 1, $comment_rows, 'There should be one post with comments in the index.' );
+		$comment_hits = $wpdb->get_var( $wpdb->prepare( "SELECT comment FROM $relevanssi_table WHERE doc = %d AND term = %s", $comment_post_id, 'fixturecomment' ) );
+		$this->assertSame( 10, (int) $comment_hits, 'Each comment should contribute one occurrence to the indexed post.' );
 	}
 
 	/**
@@ -111,16 +139,13 @@ class IndexingTest extends WP_UnitTestCase {
 	 *
 	 * Version 2.1.1 was broken this way.
 	 *
-	 * @depends test_indexing
-	 *
-	 * @param array $post_ids An array of post IDs in the index.
 	 */
-	public function test_tag_category( $post_ids ) {
+	public function test_tag_category() {
 		global $wpdb, $relevanssi_variables;
 		$relevanssi_table = $relevanssi_variables['relevanssi_table'];
 		// phpcs:disable WordPress.WP.PreparedSQL
 
-		$post_id    = array_pop( $post_ids );
+		$post_id    = self::factory()->post->create();
 		$cat_ids    = array();
 		$cat_ids[0] = wp_create_category( 'foo' );
 		$cat_ids[1] = wp_create_category( 'bar' );
@@ -138,7 +163,6 @@ class IndexingTest extends WP_UnitTestCase {
 
 		update_option( 'relevanssi_index_taxonomies_list', array() );
 
-		return $post_ids;
 	}
 
 	/**
@@ -146,16 +170,13 @@ class IndexingTest extends WP_UnitTestCase {
 	 *
 	 * This was broken in 4.0.7.
 	 *
-	 * @depends test_tag_category
-	 *
-	 * @param array $post_ids An array of post IDs in the index.
 	 */
-	public function test_taxonomy_indexing( $post_ids ) {
+	public function test_taxonomy_indexing() {
 		global $wpdb, $relevanssi_variables;
 		$relevanssi_table = $relevanssi_variables['relevanssi_table'];
 		// phpcs:disable WordPress.WP.PreparedSQL
 
-		$post_id = array_pop( $post_ids );
+		$post_id = self::factory()->post->create();
 		wp_set_post_terms( $post_id, array( 'foobar' ), 'post_tag', true );
 
 		update_option( 'relevanssi_index_taxonomies_list', array( 'post_tag', 'category' ) );
@@ -291,11 +312,7 @@ class IndexingTest extends WP_UnitTestCase {
 			$data,
 			"relevanssi_index_taxonomy_terms() doesn't handle tags correctly."
 		);
-		$this->assertContains(
-			'Taxonomy term content for post_tag: bar baz foo',
-			$output,
-			"relevanssi_index_taxonomy_terms() doesn't handle tags correctly."
-		);
+		$this->assertNotFalse( strpos( $output, 'Taxonomy term content for post_tag: bar baz foo' ), "relevanssi_index_taxonomy_terms() doesn't handle tags correctly." );
 
 		$data = array();
 		ob_start();
@@ -317,11 +334,7 @@ class IndexingTest extends WP_UnitTestCase {
 			$data,
 			"relevanssi_index_taxonomy_terms() doesn't handle cats correctly."
 		);
-		$this->assertContains(
-			'Taxonomy term content for category: bar baz foo Uncategorized',
-			$output,
-			"relevanssi_index_taxonomy_terms() doesn't handle cats correctly."
-		);
+		$this->assertNotFalse( strpos( $output, 'Taxonomy term content for category: bar baz foo Uncategorized' ), "relevanssi_index_taxonomy_terms() doesn't handle cats correctly." );
 
 		$data = array(
 			'scifi'     => $genre_array_pre,
@@ -345,11 +358,7 @@ class IndexingTest extends WP_UnitTestCase {
 			$data,
 			"relevanssi_index_taxonomy_terms() doesn't handle custom taxonomy correctly."
 		);
-		$this->assertContains(
-			'Taxonomy term content for genre: detective fantasy scifi',
-			$output,
-			"relevanssi_index_taxonomy_terms() doesn't handle custom taxonomy correctly."
-		);
+		$this->assertNotFalse( strpos( $output, 'Taxonomy term content for genre: detective fantasy scifi' ), "relevanssi_index_taxonomy_terms() doesn't handle custom taxonomy correctly." );
 	}
 
 	/**
@@ -517,17 +526,25 @@ class IndexingTest extends WP_UnitTestCase {
 	 */
 	public function test_index_doc() {
 		// phpcs:disable WordPress.Security.NonceVerification
+		global $wpdb, $relevanssi_variables;
 
 		$this->delete_all_posts();
+		update_option( 'relevanssi_min_word_length', 3 );
 
-		$post_id = $this->factory->post->create();
-		$this->factory->comment->create( array( 'comment_post_ID' => $post_id ) );
-		$arg = array(
-			'ID'          => $post_id,
-			'post_author' => 1,
+		$post_id = $this->factory->post->create(
+			array(
+				'post_title'   => 'Fixture reliable',
+				'post_content' => 'Sample indexed xyz',
+				'post_author'  => 1,
+			)
 		);
-		wp_update_post( $arg );
-
+		$this->factory->comment->create(
+			array(
+				'comment_post_ID' => $post_id,
+				'comment_content' => 'This is a comment.',
+				'comment_author'  => 'Commenter',
+			)
+		);
 		update_option( 'relevanssi_index_comments', 'all' );
 		update_option( 'relevanssi_index_author', 'on' );
 		update_option( 'relevanssi_index_taxonomies_list', array() );
@@ -554,31 +571,23 @@ class IndexingTest extends WP_UnitTestCase {
 		global $post;
 		$post = get_post( $post_id );
 
+		$table = $relevanssi_variables['relevanssi_table'];
+		$short_term_count = $wpdb->prepare( "SELECT COUNT(*) FROM $table WHERE doc = %d AND term = %s", $post_id, 'xyz' );
+		$this->assertSame( 1, (int) $wpdb->get_var( $short_term_count ) );
 		update_option( 'relevanssi_min_word_length', 4 );
 		ob_start();
 		$return = relevanssi_index_doc( $post_id, true, false, true, true );
 		$output = ob_get_clean();
+		$this->assertSame( 0, (int) $wpdb->get_var( $short_term_count ) );
 
 		$this->assertEquals(
 			7,
 			$return,
 			"relevanssi_index_doc() can't index a post correctly."
 		);
-		$this->assertContains(
-			'Removed the post from the index.',
-			$output,
-			"relevanssi_index_doc() doesn't remove the post."
-		);
-		$this->assertContains(
-			'Comment content',
-			$output,
-			"relevanssi_index_doc() doesn't index comment content."
-		);
-		$this->assertContains(
-			'Final indexing query',
-			$output,
-			"relevanssi_index_doc() doesn't display the final indexing query."
-		);
+		$this->assertNotFalse( strpos( $output, 'Removed the post from the index.' ), "relevanssi_index_doc() doesn't remove the post." );
+		$this->assertNotFalse( strpos( $output, 'Comment content' ), "relevanssi_index_doc() doesn't index comment content." );
+		$this->assertNotFalse( strpos( $output, 'Final indexing query' ), "relevanssi_index_doc() doesn't display the final indexing query." );
 		update_option( 'relevanssi_min_word_length', 3 );
 
 		if ( RELEVANSSI_PREMIUM ) {
@@ -591,11 +600,7 @@ class IndexingTest extends WP_UnitTestCase {
 				$return,
 				"relevanssi_index_doc() doesn't handle _relevanssi_hide_post correctly."
 			);
-			$this->assertContains(
-				'relevanssi_hide_post() returned true.',
-				$output,
-				"Output for hiding posts doesn't work."
-			);
+			$this->assertNotFalse( strpos( $output, 'relevanssi_hide_post() returned true.' ), "Output for hiding posts doesn't work." );
 			delete_post_meta( $post_id, '_relevanssi_hide_post' );
 		}
 
@@ -609,11 +614,7 @@ class IndexingTest extends WP_UnitTestCase {
 			$return,
 			"relevanssi_index_doc() doesn't handle relevanssi_do_not_index correctly."
 		);
-		$this->assertContains(
-			'relevanssi_do_not_index says exclude, because: Blocked by a filter function',
-			$output,
-			"Output for relevanssi_do_not_index doesn't work."
-		);
+		$this->assertNotFalse( strpos( $output, 'relevanssi_do_not_index says exclude, because: Blocked by a filter function' ), "Output for relevanssi_do_not_index doesn't work." );
 
 		remove_filter( 'relevanssi_do_not_index', '__return_true' );
 	}
@@ -626,7 +627,13 @@ class IndexingTest extends WP_UnitTestCase {
 
 		update_option( 'relevanssi_index_comments', 'all' );
 		$post_id = $this->factory->post->create();
-		$this->factory->comment->create( array( 'comment_post_ID' => $post_id ) );
+		$this->factory->comment->create(
+			array(
+				'comment_post_ID' => $post_id,
+				'comment_content' => 'This is a comment.',
+				'comment_author'  => 'Commenter',
+			)
+		);
 
 		ob_start();
 		$data   = array();
@@ -646,16 +653,8 @@ class IndexingTest extends WP_UnitTestCase {
 			$n,
 			"relevanssi_index_comments() doesn't count correctly."
 		);
-		$this->assertContains(
-			'Comment content',
-			$output,
-			"relevanssi_index_comments() doesn't debug comment content correctly."
-		);
-		$this->assertContains(
-			'This is a comment',
-			$output,
-			"relevanssi_index_comments() doesn't debug comment content correctly."
-		);
+		$this->assertNotFalse( strpos( $output, 'Comment content' ), "relevanssi_index_comments() doesn't debug comment content correctly." );
+		$this->assertNotFalse( strpos( $output, 'This is a comment' ), "relevanssi_index_comments() doesn't debug comment content correctly." );
 
 		update_option( 'relevanssi_index_comments', 'none' );
 	}
@@ -691,11 +690,7 @@ class IndexingTest extends WP_UnitTestCase {
 			$data,
 			"relevanssi_index_author() doesn't handle tags correctly."
 		);
-		$this->assertContains(
-			'Indexing post author as: admin',
-			$output,
-			"relevanssi_index_author() doesn't debug comment content correctly."
-		);
+		$this->assertNotFalse( strpos( $output, 'Indexing post author as: admin' ), "relevanssi_index_author() doesn't debug comment content correctly." );
 
 		update_option( 'relevanssi_index_author', 'none' );
 	}
@@ -737,16 +732,8 @@ class IndexingTest extends WP_UnitTestCase {
 			$n,
 			"relevanssi_index_custom_fields() doesn't count correctly."
 		);
-		$this->assertContains(
-			'_invisible',
-			$output,
-			"relevanssi_index_custom_fields() doesn't print right debugging info."
-		);
-		$this->assertContains(
-			'Custom fields to index',
-			$output,
-			"relevanssi_index_custom_fields() doesn't print right debugging info."
-		);
+		$this->assertNotFalse( strpos( $output, '_invisible' ), "relevanssi_index_custom_fields() doesn't print right debugging info." );
+		$this->assertNotFalse( strpos( $output, 'Custom fields to index' ), "relevanssi_index_custom_fields() doesn't print right debugging info." );
 
 		ob_start();
 		$data   = array();
@@ -772,11 +759,7 @@ class IndexingTest extends WP_UnitTestCase {
 			$n,
 			"relevanssi_index_custom_fields() doesn't count correctly."
 		);
-		$this->assertNotContains(
-			'_invisible',
-			$output,
-			"relevanssi_index_custom_fields() doesn't print right debugging info."
-		);
+		$this->assertFalse( strpos( $output, '_invisible' ), "relevanssi_index_custom_fields() doesn't print right debugging info." );
 
 		add_filter( 'relevanssi_index_custom_fields', '__return_false' );
 		$this->assertEquals(
@@ -843,11 +826,7 @@ class IndexingTest extends WP_UnitTestCase {
 			$n,
 			"relevanssi_index_excerpt() doesn't count correctly."
 		);
-		$this->assertContains(
-			'Indexing post excerpt: foo bar baz',
-			$output,
-			"relevanssi_index_excerpt() doesn't print out correct debug output"
-		);
+		$this->assertNotFalse( strpos( $output, 'Indexing post excerpt: foo bar baz' ), "relevanssi_index_excerpt() doesn't print out correct debug output" );
 	}
 
 	/**
@@ -881,11 +860,7 @@ class IndexingTest extends WP_UnitTestCase {
 			$n,
 			"relevanssi_index_title() doesn't count correctly."
 		);
-		$this->assertContains(
-			'Title, tokenized: foo bar baz',
-			$output,
-			"relevanssi_index_title() doesn't print out correct debug output"
-		);
+		$this->assertNotFalse( strpos( $output, 'Title, tokenized: foo bar baz' ), "relevanssi_index_title() doesn't print out correct debug output" );
 
 		add_filter( 'relevanssi_index_titles', '__return_false' );
 		$this->assertEquals(
@@ -937,16 +912,8 @@ class IndexingTest extends WP_UnitTestCase {
 			$n,
 			"relevanssi_index_content() doesn't count correctly."
 		);
-		$this->assertContains(
-			'foo bar baz',
-			$output,
-			"relevanssi_index_content() doesn't print out correct debug output"
-		);
-		$this->assertNotContains(
-			'testing',
-			$output,
-			"relevanssi_index_content() is expanding shortcodes when it shouldn't."
-		);
+		$this->assertNotFalse( strpos( $output, 'foo bar baz' ), "relevanssi_index_content() doesn't print out correct debug output" );
+		$this->assertFalse( strpos( $output, 'testing' ), "relevanssi_index_content() is expanding shortcodes when it shouldn't." );
 
 		add_filter( 'relevanssi_index_content', '__return_false' );
 		$this->assertEquals(
@@ -979,11 +946,7 @@ class IndexingTest extends WP_UnitTestCase {
 		$n      = relevanssi_index_content( $data, $post, 3, true );
 		$output = ob_get_clean();
 
-		$this->assertContains(
-			'testing',
-			$output,
-			"relevanssi_index_content() doesn't expand shortcodes correctly."
-		);
+		$this->assertNotFalse( strpos( $output, 'testing' ), "relevanssi_index_content() doesn't expand shortcodes correctly." );
 
 		add_filter(
 			'relevanssi_content_to_index',
@@ -998,11 +961,7 @@ class IndexingTest extends WP_UnitTestCase {
 		$n      = relevanssi_index_content( $data, $post, 3, true );
 		$output = ob_get_clean();
 
-		$this->assertContains(
-			'filtered',
-			$output,
-			"relevanssi_index_content() doesn't handle relevanssi_content_to_index correctly."
-		);
+		$this->assertNotFalse( strpos( $output, 'filtered' ), "relevanssi_index_content() doesn't handle relevanssi_content_to_index correctly." );
 
 		global $wp_filter;
 		unset( $wp_filter['relevanssi_content_to_index']->callbacks[56] );

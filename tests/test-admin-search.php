@@ -60,17 +60,17 @@ class AdminSearchTest extends WP_UnitTestCase {
 			)
 		);
 
-		$this->assertStringContainsString( '<details class="relevanssi-card"', $report );
+		$this->assertNotFalse( strpos( $report, '<details class="relevanssi-card"' ) );
 		$this->assertSame( 1, substr_count( $report, '<details' ) );
-		$this->assertStringContainsString( '1 frequency query', $report );
-		$this->assertStringContainsString( '1 search query', $report );
-		$this->assertStringContainsString( 'Query 1', $report );
-		$this->assertStringContainsString( 'Document frequency', $report );
-		$this->assertStringContainsString( 'Query 2', $report );
-		$this->assertStringContainsString( 'Search results', $report );
-		$this->assertStringNotContainsString( '<ol', $report );
-		$this->assertStringContainsString( '&lt;word&gt;', $report );
-		$this->assertStringNotContainsString( '<word>', $report );
+		$this->assertNotFalse( strpos( $report, '1 frequency query' ) );
+		$this->assertNotFalse( strpos( $report, '1 search query' ) );
+		$this->assertNotFalse( strpos( $report, 'Query 1' ) );
+		$this->assertNotFalse( strpos( $report, 'Document frequency' ) );
+		$this->assertNotFalse( strpos( $report, 'Query 2' ) );
+		$this->assertNotFalse( strpos( $report, 'Search results' ) );
+		$this->assertFalse( strpos( $report, '<ol' ) );
+		$this->assertNotFalse( strpos( $report, '&lt;word&gt;' ) );
+		$this->assertFalse( strpos( $report, '<word>' ) );
 	}
 
 	/**
@@ -84,9 +84,9 @@ class AdminSearchTest extends WP_UnitTestCase {
 		$post->post_excerpt = '<strong>Shipping</strong> <a href="javascript:alert(1)" onclick="window.relevanssiTest=1">details</a>';
 
 		$html = relevanssi_admin_search_format_posts( array( $post ), 1, 0, 'shipping' );
-		$this->assertStringContainsString( '<strong>Shipping</strong>', $html );
-		$this->assertStringContainsString( '>details</a>', $html );
-		$this->assertStringNotContainsString( 'onclick', $html );
-		$this->assertStringNotContainsString( 'javascript:', $html );
+		$this->assertNotFalse( strpos( $html, '<strong>Shipping</strong>' ) );
+		$this->assertNotFalse( strpos( $html, '>details</a>' ) );
+		$this->assertFalse( strpos( $html, 'onclick' ) );
+		$this->assertFalse( strpos( $html, 'javascript:' ) );
 	}
 }

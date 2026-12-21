@@ -31,29 +31,56 @@ class InterfaceTest extends WP_UnitTestCase {
 	 * run from start to finish without triggering syntax exceptions or runtime crashes.
 	 */
 	public function test_options() {
-		ob_start();
-
+		global $relevanssi_variables;
+		$original_updater = $relevanssi_variables['autoupdate'] ?? null;
+		$relevanssi_variables['autoupdate'] = new class() {
+			public function get_remote_license() {
+				return '';
+			}
+		};
+		$original_request = $_REQUEST;
 		$tabs = array(
-			'overview',
-			'indexing',
-			'attachments',
-			'searching',
-			'logging',
-			'excerpts',
-			'synonyms',
-			'stopwords',
-			'redirects',
+			'overview'    => array( 'Overview', 'Welcome to Relevanssi!' ),
+			'indexing'    => array( 'Indexing', 'Indexing Settings' ),
+			'attachments' => array( 'Attachments', 'Attachment Settings' ),
+			'searching'   => array( 'Searching', 'Search Behavior' ),
+			'display-ui'  => array( 'Display & UI', 'Display & UI Settings' ),
+			'admin-dev'   => array( 'Admin & Dev', 'Admin & Dev Settings' ),
+			'debugging'   => array( 'Debugging', 'Debugging & Diagnostics' ),
+			'help'        => array( 'Help', 'Help & Support' ),
 		);
 
-		foreach ( $tabs as $tab ) {
-			$_REQUEST['rlv_tab'] = $tab;
-			relevanssi_options_form();
+		try {
+			foreach ( $tabs as $slug => list( $label, $heading ) ) {
+				$_REQUEST['rlv_tab'] = $slug;
+				ob_start();
+				try {
+					relevanssi_options_form();
+					$output = ob_get_contents();
+				} finally {
+					ob_end_clean();
+				}
+
+				$output = html_entity_decode( $output );
+				$this->assertSame( 1, preg_match( '/class="nav-tab nav-tab-active">\s*' . preg_quote( $label, '/' ) . '\s*<\/a>/', $output ), $slug );
+				$this->assertNotFalse( strpos( $output, '<h1 class="wp-heading-inline">' . $heading . '</h1>' ), $slug );
+			}
+
+			ob_start();
+			try {
+				relevanssi_query_log();
+				$this->assertNotFalse( strpos( ob_get_contents(), '<h2>Log Filter Settings</h2>' ) );
+			} finally {
+				ob_end_clean();
+			}
+		} finally {
+			$_REQUEST = $original_request;
+			if ( null === $original_updater ) {
+				unset( $relevanssi_variables['autoupdate'] );
+			} else {
+				$relevanssi_variables['autoupdate'] = $original_updater;
+			}
 		}
-
-		relevanssi_query_log();
-
-		$this->assertTrue( true );
-		ob_end_clean();
 	}
 
 	/**
@@ -72,8 +99,8 @@ class InterfaceTest extends WP_UnitTestCase {
 			relevanssi_indexing_tab();
 			$output = ob_get_clean();
 
-			$this->assertContains( '<details class="relevanssi-card" id="card-stopwords-indexing" open>', $output );
-			$this->assertContains( 'formaction="#card-stopwords-indexing"', $output );
+			$this->assertNotFalse( strpos( $output, '<details class="relevanssi-card" id="card-stopwords-indexing" open>' ) );
+			$this->assertNotFalse( strpos( $output, 'formaction="#card-stopwords-indexing"' ) );
 		} finally {
 			$_REQUEST = $original_request;
 		}

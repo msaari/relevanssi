@@ -5,11 +5,13 @@
  * @package Relevanssi
  */
 
+require_once dirname( __DIR__ ) . '/testing/wordpress-test-case.php';
+
 /** Exercises the shared notice in Premium and generated Free. */
-class CampaignNoticeTest extends WP_Ajax_UnitTestCase {
+class CampaignNoticeTest extends Relevanssi_WP_Ajax_Test_Case {
 	/** Establishes an eligible administrator without making licence requests. */
-	public function setUp() {
-		parent::setUp();
+	public function set_up() {
+		parent::set_up();
 		// The AJAX harness marks every request as AJAX, including simulated page views.
 		add_filter( 'wp_doing_ajax', '__return_false' );
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
@@ -19,13 +21,13 @@ class CampaignNoticeTest extends WP_Ajax_UnitTestCase {
 	}
 
 	/** Restores request and script state. */
-	public function tearDown() {
+	public function tear_down() {
 		$_POST = array();
 		unset( $_REQUEST['security'] );
 		wp_dequeue_script( 'relevanssi_campaign_notice' );
 		wp_dequeue_style( 'relevanssi_campaign_notice' );
 		remove_filter( 'wp_doing_ajax', '__return_false' );
-		parent::tearDown();
+		parent::tear_down();
 	}
 
 	/** Positive notice rendering belongs to Free; Premium has explicit exclusion coverage. */
@@ -75,16 +77,16 @@ class CampaignNoticeTest extends WP_Ajax_UnitTestCase {
 		foreach ( array( 'dashboard', 'plugins' ) as $screen ) {
 			set_current_screen( $screen );
 			$output = $this->notice();
-			$this->assertContains( 'class="notice notice-info"', $output );
-			$this->assertContains( 'class="notice-dismiss"', $output );
-			$this->assertContains( 'Black Friday Week: Save 30% on Annual', wp_strip_all_tags( $output ) );
-			$this->assertContains( '€70 instead of €100, excluding tax', wp_strip_all_tags( $output ) );
-			$this->assertContains( 'BLACKFRIDAY30', $output );
-			$this->assertContains( 'Offer ends December 1, 2026.', $output );
-			$this->assertContains( 'href="' . esc_url( relevanssi_black_friday_campaign()['url'] ) . '"', $output );
-			$this->assertNotContains( 'is-dismissible', $output );
-			$this->assertNotContains( 'FREE2026', $output );
-			$this->assertNotContains( 'Permanent', $output );
+			$this->assertNotFalse( strpos( $output, 'class="notice notice-info"' ) );
+			$this->assertNotFalse( strpos( $output, 'class="notice-dismiss"' ) );
+			$this->assertNotFalse( strpos( wp_strip_all_tags( $output ), 'Black Friday Week: Save 30% on Annual' ) );
+			$this->assertNotFalse( strpos( wp_strip_all_tags( $output ), '€70 instead of €100, excluding tax' ) );
+			$this->assertNotFalse( strpos( $output, 'BLACKFRIDAY30' ) );
+			$this->assertNotFalse( strpos( $output, 'Offer ends December 1, 2026.' ) );
+			$this->assertNotFalse( strpos( $output, 'href="' . esc_url( relevanssi_black_friday_campaign()['url'] ) . '"' ) );
+			$this->assertFalse( strpos( $output, 'is-dismissible' ) );
+			$this->assertFalse( strpos( $output, 'FREE2026' ) );
+			$this->assertFalse( strpos( $output, 'Permanent' ) );
 			$this->assertTrue( wp_script_is( 'relevanssi_campaign_notice', 'enqueued' ) );
 			$this->assertTrue( wp_style_is( 'relevanssi_campaign_notice', 'enqueued' ) );
 			$dom = new DOMDocument();

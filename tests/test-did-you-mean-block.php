@@ -5,10 +5,12 @@
  * @package Relevanssi
  */
 
+require_once dirname( __DIR__ ) . '/testing/wordpress-test-case.php';
+
 /**
  * Test the shared Did You Mean block registration and rendering.
  */
-class DidYouMeanBlockTest extends WP_UnitTestCase {
+class DidYouMeanBlockTest extends Relevanssi_WP_Test_Case {
 	/**
 	 * Misspelled query used by the suggestion fixture.
 	 *
@@ -51,6 +53,10 @@ class DidYouMeanBlockTest extends WP_UnitTestCase {
 		relevanssi_install();
 		relevanssi_init();
 
+		if ( ! function_exists( 'register_block_type_from_metadata' ) ) {
+			return;
+		}
+
 		$registry = WP_Block_Type_Registry::get_instance();
 		if ( ! $registry->is_registered( 'relevanssi/did-you-mean' ) ) {
 			relevanssi_register_did_you_mean_block();
@@ -60,8 +66,11 @@ class DidYouMeanBlockTest extends WP_UnitTestCase {
 	/**
 	 * Preserves global state and installs a deterministic suggestion source.
 	 */
-	public function setUp() {
-		parent::setUp();
+	public function set_up() {
+		parent::set_up();
+		if ( ! function_exists( 'register_block_type_from_metadata' ) ) {
+			$this->markTestSkipped( 'Block metadata registration requires WordPress 5.5 or later.' );
+		}
 
 		$this->had_wp_query      = array_key_exists( 'wp_query', $GLOBALS );
 		$this->original_wp_query = $this->had_wp_query ? $GLOBALS['wp_query'] : null;
@@ -77,7 +86,11 @@ class DidYouMeanBlockTest extends WP_UnitTestCase {
 	/**
 	 * Restores global state and removes the deterministic suggestion source.
 	 */
-	public function tearDown() {
+	public function tear_down() {
+		if ( ! function_exists( 'register_block_type_from_metadata' ) ) {
+			parent::tear_down();
+			return;
+		}
 		remove_filter( 'relevanssi_didyoumean_query', array( $this, 'suggestion_query' ) );
 		delete_transient( 'relevanssi_didyoumean_query' );
 
@@ -91,7 +104,7 @@ class DidYouMeanBlockTest extends WP_UnitTestCase {
 			WP_Block_Supports::$block_to_render = $this->original_block_to_render;
 		}
 
-		parent::tearDown();
+		parent::tear_down();
 	}
 
 	/**
@@ -179,9 +192,9 @@ class DidYouMeanBlockTest extends WP_UnitTestCase {
 
 		$output = relevanssi_render_did_you_mean_block( array( 'maxResults' => 5 ) );
 
-		$this->assertStringContainsString( '<p>', $output );
+		$this->assertNotFalse( strpos( $output, '<p>' ) );
 		$this->assertStringContainsString( self::SUGGESTED_QUERY, $output );
-		$this->assertStringContainsString( '</a>?</p>', $output );
+		$this->assertNotFalse( strpos( $output, '</a>?</p>' ) );
 	}
 
 	/**
@@ -193,7 +206,7 @@ class DidYouMeanBlockTest extends WP_UnitTestCase {
 		$output = relevanssi_render_did_you_mean_block( array( 'maxResults' => 5 ) );
 
 		$this->assertStringContainsString( self::SUGGESTED_QUERY, $output );
-		$this->assertStringContainsString( '<a href=', $output );
+		$this->assertNotFalse( strpos( $output, '<a href=' ) );
 	}
 
 	/**
@@ -233,10 +246,10 @@ class DidYouMeanBlockTest extends WP_UnitTestCase {
 			)
 		);
 
-		$this->assertStringNotContainsString( '<script', $output );
-		$this->assertStringNotContainsString( '<img', $output );
-		$this->assertStringContainsString( '&lt;script&gt;alert(1)&lt;/script&gt;', $output );
-		$this->assertStringContainsString( '&quot;&gt;&lt;img src=x onerror=alert(1)&gt;', $output );
+		$this->assertFalse( strpos( $output, '<script' ) );
+		$this->assertFalse( strpos( $output, '<img' ) );
+		$this->assertNotFalse( strpos( $output, '&lt;script&gt;alert(1)&lt;/script&gt;' ), $output );
+		$this->assertSame( 1, preg_match( '/(?:&quot;|")&gt;&lt;img src=x onerror=alert\(1\)&gt;/', $output ), $output );
 	}
 
 	/**
@@ -258,10 +271,7 @@ class DidYouMeanBlockTest extends WP_UnitTestCase {
 			)
 		);
 
-		$this->assertRegExp(
-			'/<p class="[^"]*\bcustom-dym-class\b[^"]*">/',
-			$output
-		);
+		$this->assertSame( 1, preg_match( '/<p class="[^"]*\bcustom-dym-class\b[^"]*">/', $output ) );
 	}
 
 	/**

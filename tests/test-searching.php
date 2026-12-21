@@ -276,7 +276,12 @@ class SearchingTest extends WP_UnitTestCase {
 
 		// These should both match the number of posts in the index.
 		$this->assertEquals( self::$post_count, $query->found_posts );
-		$this->assertEquals( self::$post_count, count( $posts ) );
+		$this->assertCount( self::$post_count, $posts );
+		$expected_ids = array_map( 'intval', self::$post_ids );
+		$actual_ids   = array_map( 'intval', wp_list_pluck( $posts, 'ID' ) );
+		sort( $expected_ids, SORT_NUMERIC );
+		sort( $actual_ids, SORT_NUMERIC );
+		$this->assertSame( $expected_ids, $actual_ids );
 
 		// Check that log is stored correctly.
 		$hits = $wpdb->get_var( $wpdb->prepare( "SELECT hits FROM $relevanssi_log WHERE query = %s", 'content' ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
@@ -488,58 +493,40 @@ class SearchingTest extends WP_UnitTestCase {
 	 * title. All posts are equally relevant, so the order should be by title.
 	 */
 	public function test_sorting() {
-		// Search for "content" and get some alphabetical ordering. Check the
-		// two-level sorting at the same time; all posts should be equally good for
-		// relevance for "content", so it should fall back to the alphabetical.
+		$ids = array();
+		foreach ( array( 'Birch', 'Cedar', 'Alder' ) as $title ) {
+			$ids[ $title ] = self::factory()->post->create(
+				array(
+					'post_title'   => $title,
+					'post_content' => 'Cedar' === $title ? 'fixturesort fixturesort' : 'fixturesort',
+				)
+			);
+		}
+
 		$args = array(
-			's'           => 'content',
+			's'           => 'fixturesort',
 			'post_type'   => 'post',
-			'numberposts' => -1,
 			'post_status' => 'publish',
+			'numberposts' => -1,
+			'post__in'    => array_values( $ids ),
 			'orderby'     => array(
 				'relevance'  => 'desc',
 				'post_title' => 'asc',
 			),
 		);
-
 		$posts = self::results_from_args( $args )['posts'];
-
-		// Get the titles of the posts found, sort them in alphabetical order.
-		$titles = array();
-		foreach ( $posts as $post ) {
-			$titles[] = $post->post_title;
-		}
-		sort( $titles, SORT_NATURAL );
-
-		$first_post       = $posts[0];
-		$first_post_title = $titles[0];
-
-		// First post title should match the first title in alpha order.
-		$this->assertEquals( $first_post_title, $first_post->post_title );
-
-		$args = array(
-			's'           => 'content',
-			'post_type'   => 'post',
-			'numberposts' => -1,
-			'post_status' => 'publish',
-			'orderby'     => 'post_title',
-			'order'       => 'chaotic', // Should fix this to 'desc'.
+		$this->assertSame(
+			array( $ids['Cedar'], $ids['Alder'], $ids['Birch'] ),
+			array_map( 'intval', wp_list_pluck( $posts, 'ID' ) )
 		);
 
-		$posts = self::results_from_args( $args )['posts'];
-
-		// Get the titles of the posts found, sort them in alphabetical order.
-		$titles = array();
-		foreach ( $posts as $post ) {
-			$titles[] = $post->post_title;
-		}
-		rsort( $titles );
-
-		$first_post       = $posts[0];
-		$first_post_title = $titles[0];
-
-		// First post title should match the first title in alpha order.
-		$this->assertEquals( $first_post_title, $first_post->post_title );
+		$args['orderby'] = 'post_title';
+		$args['order']   = 'chaotic';
+		$posts           = self::results_from_args( $args )['posts'];
+		$this->assertSame(
+			array( $ids['Cedar'], $ids['Birch'], $ids['Alder'] ),
+			array_map( 'intval', wp_list_pluck( $posts, 'ID' ) )
+		);
 	}
 
 	/**
