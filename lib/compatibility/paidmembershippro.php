@@ -22,6 +22,12 @@ add_filter( 'relevanssi_post_ok', 'relevanssi_paidmembershippro_compatibility', 
  * otherwise false.
  */
 function relevanssi_paidmembershippro_compatibility( $post_ok, $post_id ) {
+	if ( ! $post_ok ) {
+		// Membership plugins only narrow access: never show what Relevanssi's
+		// own status, password and private-post checks already hid.
+		return $post_ok;
+	}
+
 	$pmpro_active = get_option( 'pmpro_filterqueries', 0 );
 
 	if ( $pmpro_active ) {

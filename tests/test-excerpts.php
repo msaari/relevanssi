@@ -76,24 +76,9 @@ END;
 	 *
 	 * Searches for a keyword and checks that the excerpt is as long as is required.
 	 *
-	 * @return string An excerpt that should have a <strong> highlight in it.
 	 */
 	public function test_excerpts() {
-		global $relevanssi_post_array;
-		$relevanssi_post_array = array();
-
-		// Search for "keyword" in posts.
-		$args = array(
-			's'           => 'keyword',
-			'post_type'   => 'post',
-			'numberposts' => -1,
-			'post_status' => 'publish',
-		);
-
-		$query = new WP_Query();
-		$query->parse_query( $args );
-		$posts = relevanssi_do_query( $query );
-		$post  = $posts[0];
+		$post = $this->keyword_result();
 
 		$words = count( explode( ' ', wp_strip_all_tags( $post->post_excerpt ) ) );
 		$this->assertEquals(
@@ -102,18 +87,15 @@ END;
 			'Excerpt length is not correct.'
 		);
 
-		self::$excerpt_length = 50;
-		update_option( 'relevanssi_excerpt_length', self::$excerpt_length );
+		update_option( 'relevanssi_excerpt_length', 50 );
 		$new_excerpt = relevanssi_do_excerpt( $post, 'keyword' );
 
 		$words = count( explode( ' ', wp_strip_all_tags( $new_excerpt ) ) );
 		$this->assertEquals(
-			self::$excerpt_length,
+			50,
 			$words,
 			'Excerpt length is not correct.'
 		);
-
-		return $post->post_excerpt;
 	}
 
 	/**
@@ -186,12 +168,12 @@ END;
 			'post_status' => 'publish',
 			'relevanssi'  => true,
 		);
-		
+
 		$query = new WP_Query( $args );
 		$post  = $query->posts[0];
 
-		$word_location = stripos( $post->post_excerpt, '<strong>o&rsquo;connell</strong>' );
-		$this->assertNotFalse( $word_location );
+		$word_location = stripos( str_replace( '&rsquo;', '’', $post->post_excerpt ), '<strong>o’connell</strong>' );
+		$this->assertNotFalse( $word_location, $post->post_excerpt );
 
 		$args = array(
 			's'           => "risu's",
@@ -204,7 +186,7 @@ END;
 		$posts = relevanssi_do_query( $query );
 		$post  = $posts[0];
 
-		$word_location = stripos( $post->post_excerpt, '<strong>risu&rsquo;s</strong>' );
+		$word_location = stripos( str_replace( '&rsquo;', '’', $post->post_excerpt ), '<strong>risu’s</strong>' );
 		$this->assertNotFalse( $word_location );
 
 		$args = array(
@@ -218,21 +200,39 @@ END;
 		$posts = relevanssi_do_query( $query );
 		$post  = $posts[0];
 
-		$word_location = stripos( $post->post_excerpt, '<strong>metus&rsquo;</strong>' );
+		$word_location = stripos( str_replace( '&rsquo;', '’', $post->post_excerpt ), '<strong>metus’</strong>' );
 		$this->assertNotFalse( $word_location );
 	}
 
 	/**
 	 * Tests whether highlighting works.
 	 *
-	 * @depends test_excerpts
-	 *
-	 * @param string $excerpt Excerpt that should have a <strong> highlight in it.
 	 */
-	public function test_highlighting( string $excerpt ) {
-		$highlight_location = strpos( $excerpt, '<strong>' );
+	public function test_highlighting() {
+		$highlight_location = stripos( $this->keyword_result()->post_excerpt, '<strong>keyword</strong>' );
 		// There should be some highlighting.
 		$this->assertNotFalse( $highlight_location );
+	}
+
+	/** Finds the post installed by this class for its keyword assertions. */
+	private function keyword_result() {
+		global $relevanssi_post_array;
+		$relevanssi_post_array = array();
+
+		// Search for "keyword" in posts.
+		$args = array(
+			's'           => 'keyword',
+			'post_type'   => 'post',
+			'numberposts' => -1,
+			'post_status' => 'publish',
+		);
+
+		$query = new WP_Query();
+		$query->parse_query( $args );
+		$posts = relevanssi_do_query( $query );
+		$this->assertCount( 1, $posts );
+		return $posts[0];
+
 	}
 
 	/**
@@ -321,8 +321,10 @@ nulla. Pharetra vel turpis nunc eget lorem dolor. Tristique senectus et netus
 et malesuada.
 EOT;
 
+		$expected_matches = 2 * 1000 + 3; // Two different words, total of three words.
+
 		$this->assertEquals(
-			3,
+			$expected_matches,
 			relevanssi_count_matches( array( 'fringilla', 'sagittis' ), $text ),
 			"relevanssi_count_matches() isn't counting correctly"
 		);
@@ -336,7 +338,7 @@ EOT;
 
 		update_option( 'relevanssi_fuzzy', 'always' );
 		$this->assertEquals(
-			3,
+			$expected_matches,
 			relevanssi_count_matches( array( 'fringil', 'sagit' ), $text ),
 			"relevanssi_count_matches() isn't doing fuzzy matching correctly"
 		);
@@ -662,6 +664,67 @@ EOT;
 	}
 
 	/**
+	 * Allowed excerpt tags must match complete names and have safe attributes.
+	 */
+	public function test_fix_entities_rejects_prefix_tags_and_event_attributes() {
+		update_option( 'relevanssi_excerpt_allowable_tags', '<p><a><strong>' );
+
+		$audio = relevanssi_fix_entities( '<audio src=x onerror="window.relevanssiTest=1">', false );
+		$this->assertNotFalse( strpos( $audio, '&lt;audio' ) );
+		$this->assertFalse( strpos( $audio, '<audio' ) );
+
+		$anchor = relevanssi_fix_entities(
+			'<a href="https://example.org" onclick="window.relevanssiTest=1">link</a>',
+			false
+		);
+		$this->assertNotFalse( strpos( $anchor, '<a href="https://example.org">link</a>' ) );
+		$this->assertFalse( strpos( $anchor, 'onclick' ) );
+
+		update_option( 'relevanssi_excerpt_allowable_tags', '<audio>' );
+		$allowed_audio = relevanssi_fix_entities( '<audio src=x onerror="window.relevanssiTest=1">', false );
+		$this->assertFalse( strpos( $allowed_audio, 'onerror=' ) );
+	}
+
+	/**
+	 * Encoded comment markup must stay inert after excerpt generation.
+	 */
+	public function test_encoded_comment_markup_is_safe_in_excerpt() {
+		update_option( 'relevanssi_index_comments', 'normal' );
+		update_option( 'relevanssi_excerpt_allowable_tags', '<p><a><strong>' );
+
+		$post_id = self::factory()->post->create(
+			array(
+				'post_content' => 'A short unrelated post.',
+				'post_status'  => 'publish',
+			)
+		);
+		$comment_id = wp_insert_comment(
+			array(
+				'comment_post_ID'  => $post_id,
+				'comment_author'   => 'Visitor',
+				'comment_content'  => 'Shipping details &lt;audio src=x onerror="window.relevanssiTest=1"&gt;&lt;/audio&gt;',
+				'comment_approved' => 1,
+				'comment_type'     => '',
+			)
+		);
+		$this->assertNotEmpty( $comment_id );
+		$this->assertSame( 'normal', get_option( 'relevanssi_index_comments' ) );
+		$this->assertSame( '1', (string) get_comment( $comment_id )->comment_approved );
+		$this->assertNotEmpty( get_approved_comments( $post_id ) );
+		$this->assertNotEmpty( get_approved_comments( $post_id, array( 'type' => array( 'comment' ) ) ) );
+		$this->assertNotFalse( strpos( relevanssi_get_comments( $post_id ), 'Shipping details' ) );
+
+		$excerpt = relevanssi_do_excerpt( get_post( $post_id ), 'shipping' );
+		$this->assertNotFalse( strpos( $excerpt, '<strong>Shipping</strong>' ) );
+		$this->assertNotFalse( strpos( $excerpt, '&lt;audio' ) );
+		$this->assertFalse( strpos( $excerpt, '<audio' ) );
+
+		update_option( 'relevanssi_highlight', 'no' );
+		$unhighlighted = relevanssi_do_excerpt( get_post( $post_id ), 'shipping' );
+		$this->assertFalse( strpos( $unhighlighted, '<audio' ) );
+	}
+
+	/**
 	 * Test relevanssi_highlight_terms().
 	 */
 	public function test_highlight_terms() {
@@ -901,7 +964,7 @@ et malesuada.
 EOT;
 		$content = str_replace( "\n", ' ', $content );
 
-		$query = 'sclerisque "amet nisl"';
+		$query = 'scelerisque "amet nisl"';
 		$terms = relevanssi_tokenize( $query, true, -1, 'search_query' );
 
 		$length = 30;

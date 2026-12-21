@@ -16,11 +16,11 @@
 function relevanssi_options() {
 	global $relevanssi_variables;
 	$options_txt = __( 'Relevanssi Search Options', 'relevanssi' );
-	if ( RELEVANSSI_PREMIUM ) {
+	if ( relevanssi_is_premium() ) {
 		$options_txt = __( 'Relevanssi Premium Search Options', 'relevanssi' );
 	}
 
-	printf( "<div class='wrap'><h2>%s</h2>", esc_html( $options_txt ) );
+	printf( "<div class='wrap'><h1 class='wp-heading-inline'>%s</h1>", esc_html( $options_txt ) );
 	if ( ! empty( $_REQUEST ) ) {
 		if ( isset( $_REQUEST['submit'] ) ) {
 			check_admin_referer( plugin_basename( $relevanssi_variables['file'] ), 'relevanssi_options' );
@@ -45,7 +45,7 @@ function relevanssi_options() {
 					check_admin_referer( plugin_basename( $relevanssi_variables['file'] ), 'relevanssi_options' );
 					relevanssi_add_stopword( $_REQUEST['term'] );
 				}
-				if ( isset( $_REQUEST['body_term'] ) ) {
+				if ( function_exists( 'relevanssi_add_body_stopword' ) && isset( $_REQUEST['body_term'] ) ) {
 					check_admin_referer( plugin_basename( $relevanssi_variables['file'] ), 'relevanssi_options' );
 					relevanssi_add_body_stopword( $_REQUEST['body_term'] );
 				}
@@ -73,23 +73,23 @@ function relevanssi_options() {
 			relevanssi_populate_stopwords( $verbose );
 		}
 
-		if ( isset( $_REQUEST['addbodystopword'] ) ) {
+		if ( function_exists( 'relevanssi_add_body_stopword' ) && isset( $_REQUEST['addbodystopword'] ) ) {
 			check_admin_referer( plugin_basename( $relevanssi_variables['file'] ), 'relevanssi_options' );
 			relevanssi_add_body_stopword( $_REQUEST['addbodystopword'] );
 		}
 
-		if ( isset( $_REQUEST['removebodystopword'] ) ) {
+		if ( function_exists( 'relevanssi_remove_body_stopword' ) && isset( $_REQUEST['removebodystopword'] ) ) {
 			check_admin_referer( plugin_basename( $relevanssi_variables['file'] ), 'relevanssi_options' );
 			relevanssi_remove_body_stopword( $_REQUEST['removebodystopword'] );
 		}
 
-		if ( isset( $_REQUEST['removeallbodystopwords'] ) ) {
+		if ( function_exists( 'relevanssi_remove_all_body_stopwords' ) && isset( $_REQUEST['removeallbodystopwords'] ) ) {
 			check_admin_referer( plugin_basename( $relevanssi_variables['file'] ), 'relevanssi_options' );
 			relevanssi_remove_all_body_stopwords();
 		}
 
 		if ( isset( $_REQUEST['update_counts'] ) ) {
-			check_admin_referer( 'update_counts' );
+			check_admin_referer( 'relevanssi_update_counts' );
 			relevanssi_update_counts();
 		}
 	}
@@ -147,8 +147,9 @@ function relevanssi_truncate_logs( $verbose = true ) {
  * Prints out the Relevanssi options form.
  *
  * @global array $relevanssi_variables The global Relevanssi variables array.
+ * @param int|null $instant Unix timestamp; defaults to the current instant.
  */
-function relevanssi_options_form() {
+function relevanssi_options_form( ?int $instant = null ) {
 	global $relevanssi_variables;
 
 	echo "<div class='postbox-container'>";
@@ -258,8 +259,15 @@ function relevanssi_options_form() {
 </h2>
 
 	<?php
+	if ( ! relevanssi_is_premium() && 'overview' !== $active_tab && relevanssi_black_friday_is_active( $instant ) && relevanssi_black_friday_customer_eligible() ) {
+		$campaign_class = 'indexing' === $active_tab ? ' relevanssi-settings-campaign-indexing' : '';
+		echo '<div class="wrap relevanssi-settings-campaign' . esc_attr( $campaign_class ) . '">';
+		relevanssi_render_upgrade_offer_panel( $instant );
+		echo '</div>';
+	}
+
 	$current_tab = $tabs[ array_search( $active_tab, wp_list_pluck( $tabs, 'slug' ), true ) ];
-	if ( ! $current_tab['save'] || ( ! RELEVANSSI_PREMIUM && 'premium' === $current_tab['save'] ) ) {
+	if ( ! $current_tab['save'] || ( ! relevanssi_is_premium() && 'premium' === $current_tab['save'] ) ) {
 		$display_save_button = false;
 	}
 	if ( $current_tab['require'] ) {
@@ -328,13 +336,13 @@ function relevanssi_add_admin_scripts( $hook ) {
 
 	wp_enqueue_style( 'wp-color-picker' );
 	wp_enqueue_script( 'relevanssi_admin_js', $plugin_dir_url . 'lib/admin_scripts.js', array( 'wp-color-picker' ), $relevanssi_variables['plugin_version'], true );
-	if ( ! RELEVANSSI_PREMIUM ) {
+	if ( ! relevanssi_is_premium() ) {
 		wp_enqueue_script( 'relevanssi_admin_js_free', $plugin_dir_url . 'lib/admin_scripts_free.js', array( 'relevanssi_admin_js' ), $relevanssi_variables['plugin_version'], true );
 	}
-	if ( RELEVANSSI_PREMIUM ) {
+	if ( relevanssi_is_premium() ) {
 		wp_enqueue_script( 'relevanssi_admin_js_premium', $plugin_dir_url . 'premium/admin_scripts_premium.js', array( 'relevanssi_admin_js' ), $relevanssi_variables['plugin_version'], true );
 	}
-	wp_enqueue_style( 'relevanssi_admin_css', $plugin_dir_url . 'lib/admin_styles.css', array(), $relevanssi_variables['plugin_version'] );
+	wp_enqueue_style( 'relevanssi_admin_css', $plugin_dir_url . 'lib/admin_styles.css', array(), $relevanssi_variables['plugin_version'] . '-' . substr( hash_file( 'sha256', __DIR__ . '/admin_styles.css' ), 0, 12 ) );
 
 	if (
 		strpos( $hook, 'relevanssi_user_searches' ) !== false ||
@@ -382,6 +390,7 @@ function relevanssi_add_admin_scripts( $hook ) {
 		'minutes'              => __( 'minutes', 'relevanssi' ),
 		'underminute'          => __( 'less than a minute', 'relevanssi' ),
 		'notimeremaining'      => __( "we're done!", 'relevanssi' ),
+		'searching'            => __( 'Searching...', 'relevanssi' ),
 	);
 
 	wp_localize_script( 'relevanssi_admin_js', 'relevanssi', $localizations );
@@ -391,7 +400,7 @@ function relevanssi_add_admin_scripts( $hook ) {
 		'searching_nonce' => wp_create_nonce( 'relevanssi_admin_search_nonce' ),
 	);
 
-	if ( ! RELEVANSSI_PREMIUM ) {
+	if ( ! relevanssi_is_premium() ) {
 		wp_localize_script( 'relevanssi_admin_js', 'nonce', $nonce );
 	}
 

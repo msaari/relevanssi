@@ -9,6 +9,19 @@
  */
 
 /**
+ * Checks whether the separately distributed Premium engine is loaded.
+ *
+ * The RELEVANSSI_PREMIUM constant is edition metadata, not an authorization
+ * boundary: site owners can edit plugin files. Premium-only behavior in shared
+ * code must therefore depend on a function supplied by the Premium package.
+ *
+ * @return bool True when the Premium implementation has been loaded.
+ */
+function relevanssi_is_premium(): bool {
+	return function_exists( 'relevanssi_premium_init' );
+}
+
+/**
  * Adds the search result match breakdown to the post object.
  *
  * Reads in the number of matches and stores it in the relevanssi_hits field
@@ -239,7 +252,9 @@ function relevanssi_default_post_ok( $post_ok, $post_id ) {
 	)
 	&& is_admin() && ! relevanssi_is_live_search() ) {
 		// Only show drafts, pending and future posts in admin search.
-		$post_ok = true;
+		if ( current_user_can( 'read_post', $post_id ) ) {
+			$post_ok = true;
+		}
 	}
 
 	return $post_ok;
@@ -599,7 +614,7 @@ function relevanssi_tokenize( $str, $remove_stops = true, int $min_word_length =
 	}
 
 	$phrase_words = array();
-	if ( RELEVANSSI_PREMIUM && 'search_query' === $context ) {
+	if ( relevanssi_is_premium() && 'search_query' === $context ) {
 		$string_for_phrases = is_array( $str ) ? implode( ' ', $str ) : $str;
 		$phrases            = relevanssi_extract_phrases( $string_for_phrases );
 		$phrase_words       = array();
@@ -672,7 +687,7 @@ function relevanssi_tokenize( $str, $remove_stops = true, int $min_word_length =
 			$accept = false;
 		}
 
-		if ( RELEVANSSI_PREMIUM && ! in_array( $token, $phrase_words, true ) ) {
+		if ( relevanssi_is_premium() && ! in_array( $token, $phrase_words, true ) ) {
 			/**
 			 * Fires Premium tokenizer.
 			 *
@@ -740,6 +755,8 @@ function relevanssi_get_post_status( $post_id ) {
 	if ( is_multisite() ) {
 		$blog_id = get_current_blog_id();
 		$post_id = $blog_id . '|' . $post_id;
+	} else {
+		$post_id = '1|' . $post_id;
 	}
 	if ( isset( $relevanssi_post_array[ $post_id ] ) ) {
 		$status = $relevanssi_post_array[ $post_id ]->post_status;
@@ -1211,7 +1228,7 @@ function relevanssi_common_words( $limit = 25, $wp_cli = false ) {
 										<?php esc_html_e( 'Add to Stopwords', 'relevanssi' ); ?>
 									</button>
 
-									<?php if ( RELEVANSSI_PREMIUM ) : ?>
+									<?php if ( relevanssi_is_premium() ) : ?>
 										<button type="submit" name="body_term" value="<?php echo esc_attr( $word->term ); ?>" class="button button-small button-secondary" formaction="#card-stopwords-indexing" aria-label="
 										<?php
 											/* translators: %s is the literal keyword string token. */

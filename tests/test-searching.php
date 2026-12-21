@@ -43,7 +43,7 @@ class SearchingTest extends WP_UnitTestCase {
 	/**
 	 * Number of users generated.
 	 *
-	 * @var int $this->user_count
+	 * @var int $user_count
 	 */
 	public static $user_count;
 
@@ -276,7 +276,12 @@ class SearchingTest extends WP_UnitTestCase {
 
 		// These should both match the number of posts in the index.
 		$this->assertEquals( self::$post_count, $query->found_posts );
-		$this->assertEquals( self::$post_count, count( $posts ) );
+		$this->assertCount( self::$post_count, $posts );
+		$expected_ids = array_map( 'intval', self::$post_ids );
+		$actual_ids   = array_map( 'intval', wp_list_pluck( $posts, 'ID' ) );
+		sort( $expected_ids, SORT_NUMERIC );
+		sort( $actual_ids, SORT_NUMERIC );
+		$this->assertSame( $expected_ids, $actual_ids );
 
 		// Check that log is stored correctly.
 		$hits = $wpdb->get_var( $wpdb->prepare( "SELECT hits FROM $relevanssi_log WHERE query = %s", 'content' ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
@@ -331,6 +336,74 @@ class SearchingTest extends WP_UnitTestCase {
 		$query = self::results_from_args( $args )['query'];
 		// This should find nothing.
 		$this->assertEquals( 0, $query->found_posts );
+	}
+
+	/**
+	 * Search breakdowns must include every matching indexed variant.
+	 *
+	 * @dataProvider term_hit_searches
+	 * @param string $fuzzy         Partial matching mode.
+	 * @param string $search        Original search query.
+	 * @param bool   $include_exact Whether the content contains an exact match.
+	 * @param array  $expected      Expected occurrences per search term.
+	 */
+	public function test_term_hit_search_breakdown( string $fuzzy, string $search, bool $include_exact, array $expected ) {
+		update_option( 'relevanssi_fuzzy', $fuzzy );
+		update_option( 'relevanssi_show_matches_text', '%terms% | %total% | %body%' );
+		$content = str_repeat( 'qzxalpha ', 100 ) . 'omegaqzx plugh plugh';
+		if ( $include_exact ) {
+			$content .= ' qzx qzx qzx';
+		}
+		$post_id = self::factory()->post->create(
+			array(
+				'post_title'   => 'Occurrence fixture',
+				'post_content' => $content,
+				'post_status'  => 'publish',
+			)
+		);
+		relevanssi_index_doc( $post_id, true );
+		$posts = self::results_from_args(
+			array(
+				's'              => $search,
+				'post__in'       => array( $post_id ),
+				'post_type'      => 'post',
+				'posts_per_page' => -1,
+			)
+		)['posts'];
+
+		$this->assertCount( 1, $posts );
+		$this->assertSame( $post_id, $posts[0]->ID );
+		$this->assertSame( $expected, $posts[0]->relevanssi_hits['terms'] );
+		$this->assertSame( array_sum( $expected ), $posts[0]->relevanssi_hits['body'] );
+		$terms = '';
+		foreach ( $expected as $term => $count ) {
+			$terms .= " $term: $count";
+		}
+		$total = array_sum( $expected );
+		$this->assertSame( " $terms | $total | $total", relevanssi_show_matches( $posts[0] ) );
+	}
+
+	/**
+	 * Provides exact, partial, fallback and multiple-term searches.
+	 *
+	 * @return array Search modes and expected occurrence counts.
+	 */
+	public function term_hit_searches(): array {
+		return array(
+			'exact only'          => array( 'never', 'qzx', true, array( 'qzx' => 3 ) ),
+			'exact with partials' => array( 'always', 'qzx', true, array( 'qzx' => 104 ) ),
+			'exact avoids retry'  => array( 'sometimes', 'qzx', true, array( 'qzx' => 3 ) ),
+			'partial fallback'    => array( 'sometimes', 'qzx', false, array( 'qzx' => 101 ) ),
+			'multiple terms'      => array(
+				'always',
+				'qzx plugh',
+				true,
+				array(
+					'qzx'   => 104,
+					'plugh' => 2,
+				),
+			),
+		);
 	}
 
 	/**
@@ -420,58 +493,40 @@ class SearchingTest extends WP_UnitTestCase {
 	 * title. All posts are equally relevant, so the order should be by title.
 	 */
 	public function test_sorting() {
-		// Search for "content" and get some alphabetical ordering. Check the
-		// two-level sorting at the same time; all posts should be equally good for
-		// relevance for "content", so it should fall back to the alphabetical.
+		$ids = array();
+		foreach ( array( 'Birch', 'Cedar', 'Alder' ) as $title ) {
+			$ids[ $title ] = self::factory()->post->create(
+				array(
+					'post_title'   => $title,
+					'post_content' => 'Cedar' === $title ? 'fixturesort fixturesort' : 'fixturesort',
+				)
+			);
+		}
+
 		$args = array(
-			's'           => 'content',
+			's'           => 'fixturesort',
 			'post_type'   => 'post',
-			'numberposts' => -1,
 			'post_status' => 'publish',
+			'numberposts' => -1,
+			'post__in'    => array_values( $ids ),
 			'orderby'     => array(
 				'relevance'  => 'desc',
 				'post_title' => 'asc',
 			),
 		);
-
 		$posts = self::results_from_args( $args )['posts'];
-
-		// Get the titles of the posts found, sort them in alphabetical order.
-		$titles = array();
-		foreach ( $posts as $post ) {
-			$titles[] = $post->post_title;
-		}
-		sort( $titles, SORT_NATURAL );
-
-		$first_post       = $posts[0];
-		$first_post_title = $titles[0];
-
-		// First post title should match the first title in alpha order.
-		$this->assertEquals( $first_post_title, $first_post->post_title );
-
-		$args = array(
-			's'           => 'content',
-			'post_type'   => 'post',
-			'numberposts' => -1,
-			'post_status' => 'publish',
-			'orderby'     => 'post_title',
-			'order'       => 'chaotic', // Should fix this to 'desc'.
+		$this->assertSame(
+			array( $ids['Cedar'], $ids['Alder'], $ids['Birch'] ),
+			array_map( 'intval', wp_list_pluck( $posts, 'ID' ) )
 		);
 
-		$posts = self::results_from_args( $args )['posts'];
-
-		// Get the titles of the posts found, sort them in alphabetical order.
-		$titles = array();
-		foreach ( $posts as $post ) {
-			$titles[] = $post->post_title;
-		}
-		rsort( $titles );
-
-		$first_post       = $posts[0];
-		$first_post_title = $titles[0];
-
-		// First post title should match the first title in alpha order.
-		$this->assertEquals( $first_post_title, $first_post->post_title );
+		$args['orderby'] = 'post_title';
+		$args['order']   = 'chaotic';
+		$posts           = self::results_from_args( $args )['posts'];
+		$this->assertSame(
+			array( $ids['Cedar'], $ids['Birch'], $ids['Alder'] ),
+			array_map( 'intval', wp_list_pluck( $posts, 'ID' ) )
+		);
 	}
 
 	/**
@@ -2211,6 +2266,52 @@ class SearchingTest extends WP_UnitTestCase {
 		}
 	}
 
+	/**
+	 * Tests relevanssi_check_meta_queries_for_regexp_compare() function.
+	 */
+	public function test_check_regexp_meta_queries() {
+		$meta_query = array(
+			'relation' => 'OR',
+			array(
+				'key'     => 'key_name',
+				'value'   => '^value',
+				'compare' => 'REGEXP',
+			),
+			array(
+				'relation' => 'AND',
+				array(
+					'key'     => 'key_name',
+					'value'   => 'value',
+					'compare' => 'NOT REGEXP',
+				),
+			),
+		);
+		add_filter( 'relevanssi_allow_meta_query_regexp', '__return_true' );
+		relevanssi_check_meta_queries_for_regexp_compare( $meta_query );
+		$this->assertEquals(
+			'REGEXP',
+			$meta_query[0]['compare'],
+			"REGEXP compare converts to '='."
+		);
+		$this->assertEquals(
+			'NOT REGEXP',
+			$meta_query[1][0]['compare'],
+			"NOT REGEXP compare converts to '='."
+		);
+
+		remove_filter( 'relevanssi_allow_meta_query_regexp', '__return_true' );
+		relevanssi_check_meta_queries_for_regexp_compare( $meta_query );
+		$this->assertEquals(
+			'=',
+			$meta_query[0]['compare'],
+			"REGEXP compare doesn't convert to '='."
+		);
+		$this->assertEquals(
+			'=',
+			$meta_query[1][0]['compare'],
+			"NOT REGEXP compare doesn't convert to '='."
+		);
+	}
 
 	/**
 	 * Returns true if no posts have the particular tag.

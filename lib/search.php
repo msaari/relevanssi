@@ -402,6 +402,7 @@ function relevanssi_search( $args ) {
 	$total_terms = count( $terms['original_terms_no_stops'] );
 
 	if ( isset( $doc_weight ) ) {
+		$scoring_context = relevanssi_build_scoring_context( $doc_weight, $term_hits, $no_terms ? array() : array_keys( $df_counts ), $operator );
 		/**
 		 * Filters the results Relevanssi finds.
 		 *
@@ -410,8 +411,11 @@ function relevanssi_search( $args ) {
 		 *
 		 * @param array  $doc_weight An array of (post ID, weight) pairs.
 		 * @param string $q          The query string.
+		 * @param array  $scoring_context The effective operator, lookup terms and
+		 *                               per-document occurrence counts. See
+		 *                               relevanssi_build_scoring_context().
 		 */
-		$doc_weight = apply_filters( 'relevanssi_results', $doc_weight, $q );
+		$doc_weight = apply_filters( 'relevanssi_results', $doc_weight, $q, $scoring_context );
 	}
 
 	$missing_terms = array();
@@ -1040,7 +1044,7 @@ function relevanssi_compile_search_args( $query, $q ) {
 	if ( ! empty( $query->query_vars['author_name'] ) ) {
 		$author_object = get_user_by( 'slug', $query->query_vars['author_name'] );
 		if ( $author_object instanceof WP_User ) {
-			$author[] = $author_object->ID;
+			$author = array_merge( $author ?: array(), array( $author_object->ID ) );
 		}
 	}
 
@@ -1152,13 +1156,16 @@ function relevanssi_wp_date_query_from_query_vars( $query ) {
 	if ( ! empty( $query->date_query ) ) {
 		if ( is_object( $query->date_query ) && 'WP_Date_Query' === get_class( $query->date_query ) ) {
 			$date_query = $query->date_query;
+			relevanssi_validate_date_query_relation( $date_query->queries );
 		} else {
 			$date_query = new WP_Date_Query( $query->date_query );
+			relevanssi_validate_date_query_relation( $date_query->queries );
 		}
 	} elseif ( ! empty( $query->query_vars['date_query'] ) ) {
 		// The official date query is in $query->date_query, but this allows
 		// users to set the date query from query variables.
 		$date_query = new WP_Date_Query( $query->query_vars['date_query'] );
+		relevanssi_validate_date_query_relation( $date_query->queries );
 	}
 
 	if ( ! $date_query ) {
@@ -1213,24 +1220,8 @@ function relevanssi_wp_date_query_from_query_vars( $query ) {
 function relevanssi_meta_query_from_query_vars( $query ) {
 	$meta_query = array();
 	if ( ! empty( $query->query_vars['meta_query'] ) && is_array( $query->query_vars['meta_query'] ) ) {
-		$meta_query       = $query->query_vars['meta_query'];
-		$meta_query_count = count( $meta_query );
-		for ( $i = 0; $i < $meta_query_count; $i++ ) {
-			if (
-				isset( $meta_query[ $i ]['compare'] ) &&
-				in_array( strtolower( $meta_query[ $i ]['compare'] ), array( 'regexp', 'not regexp' ), true ) &&
-			/**
-			 * Filters whether meta query can use REGEXP or NOT REGEXP
-			 * comparison. This is a potential blind oracle attack, so it's
-			 * behind bars by default.
-			*
-			* @param bool Whether REGEXP or NOT REGEXP is allowed, default
-			* false.
-			*/
-			apply_filters( 'relevanssi_allow_meta_query_regexp', false ) ) {
-				$meta_query[ $i ]['compare'] = '=';
-			}
-		}
+		$meta_query = $query->query_vars['meta_query'];
+		relevanssi_check_meta_queries_for_regexp_compare( $meta_query );
 	}
 
 	if ( isset( $query->query_vars['customfield_key'] ) ) {
@@ -1276,9 +1267,9 @@ function relevanssi_meta_query_from_query_vars( $query ) {
 		// Set meta compare.
 		$build_meta_query['compare'] = '=';
 		if ( ! empty( $query->query_vars['meta_compare'] ) ) {
-			if ( isset( $query->query_vars['meta_compare'] ) && ! in_array( strtolower( $query->query_vars['meta_compare'] ), array( 'regexp', 'not regexp' ), true ) ) {
+			if ( isset( $query->query_vars['meta_compare'] ) && ! in_array( strtolower( $query->query_vars['meta_compare'] ), array( 'regexp', 'not regexp', 'rlike', 'like' ), true ) ) {
 				$build_meta_query['compare'] = $query->query_vars['meta_compare'];
-			} elseif ( isset( $query->query_vars['meta_compare'] ) && in_array( strtolower( $query->query_vars['meta_compare'] ), array( 'regexp', 'not regexp' ), true )
+			} elseif ( isset( $query->query_vars['meta_compare'] ) && in_array( strtolower( $query->query_vars['meta_compare'] ), array( 'regexp', 'not regexp', 'rlike', 'like' ), true )
 			/**
 			 * Filters whether meta query can use REGEXP or NOT REGEXP
 			 * comparison. This is a potential blind oracle attack, so it's
@@ -1482,8 +1473,33 @@ function relevanssi_calculate_weight( $match_object, $idf, $post_type_weights ) 
 }
 
 /**
+ * Builds scoring context using the same document identifiers as the weights.
+ *
+ * @param array<int|string, float>             $weights   Document weights.
+ * @param array<int|string, array<string,int>> $term_hits Occurrences by storage identifier.
+ * @param array<int|string>                    $terms     Processed positive lookup terms.
+ * @param string                               $operator  Effective search operator.
+ * @param int                                  $blog_id   Site identifier, or zero for single-site search.
+ * @return array{operator:string,terms:string[],term_hits:array<int|string,array<string,int>>} Scoring context.
+ */
+function relevanssi_build_scoring_context( array $weights, array $term_hits, array $terms, string $operator, int $blog_id = 0 ): array {
+	$document_counts = array();
+	foreach ( $weights as $document_id => $weight ) {
+		$storage_id = $blog_id ? $blog_id . '|' . $document_id : $document_id;
+		if ( isset( $term_hits[ $storage_id ] ) ) {
+			$document_counts[ $document_id ] = $term_hits[ $storage_id ];
+		}
+	}
+	return array(
+		'operator'  => $operator,
+		'terms'     => array_values( array_unique( array_map( 'strval', $terms ) ) ),
+		'term_hits' => $document_counts,
+	);
+}
+
+/**
  * Updates the $term_hits array used for showing how many hits were found for
- * each term.
+ * each search term, including all matching indexed variants.
  *
  * @param array    $term_hits    The term hits array (passed as reference).
  * @param array    $match_arrays The matches array (passed as reference).
@@ -1494,7 +1510,8 @@ function relevanssi_calculate_weight( $match_object, $idf, $post_type_weights ) 
 function relevanssi_update_term_hits( &$term_hits, &$match_arrays, $match_object, $term, $blog_id = 0 ) {
 	$object_id = $blog_id ? $blog_id . '|' . $match_object->doc : $match_object->doc;
 
-	$term_hits[ $object_id ][ $term ] =
+	relevanssi_increase_value(
+		$term_hits[ $object_id ][ $term ],
 		$match_object->title +
 		$match_object->content +
 		$match_object->comment +
@@ -1504,7 +1521,9 @@ function relevanssi_update_term_hits( &$term_hits, &$match_arrays, $match_object
 		$match_object->category +
 		$match_object->excerpt +
 		$match_object->taxonomy +
-		$match_object->customfield;
+		$match_object->customfield +
+		( $match_object->mysqlcolumn ?? 0 )
+	);
 
 	relevanssi_increase_value( $match_arrays['body'][ $object_id ], $match_object->content );
 	relevanssi_increase_value( $match_arrays['title'][ $object_id ], $match_object->title );
@@ -2105,4 +2124,30 @@ function relevanssi_add_exact_match_boost( $doc_weight, $query ) {
 		}
 	}
 	return $doc_weight;
+}
+
+/**
+ * Checks meta_query for REGEXP compares and disables them if necessary.
+ *
+ * @param array &$meta_query Meta query array, passed as reference.
+ * @return void
+ */
+function relevanssi_check_meta_queries_for_regexp_compare( &$meta_query ) {
+	foreach ( $meta_query as &$clause ) {
+		if ( ! is_array( $clause ) ) {
+			continue;
+		}
+		if (
+			isset( $clause['compare'] ) &&
+			in_array( strtolower( $clause['compare'] ), array( 'regexp', 'not regexp', 'rlike', 'like' ), true ) &&
+			/** This filter is documented in lib/search.php */
+			! apply_filters( 'relevanssi_allow_meta_query_regexp', false )
+		) {
+			$clause['compare'] = '=';
+		}
+		if ( ! isset( $clause['key'] ) && ! isset( $clause['value'] ) ) {
+			relevanssi_check_meta_queries_for_regexp_compare( $clause );
+		}
+	}
+	unset( $clause );
 }

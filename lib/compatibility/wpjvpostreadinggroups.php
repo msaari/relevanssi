@@ -22,6 +22,12 @@ add_filter( 'relevanssi_post_ok', 'relevanssi_wpjvpostreadinggroups_compatibilit
  * otherwise false.
  */
 function relevanssi_wpjvpostreadinggroups_compatibility( $post_ok, $post_id ) {
+	if ( ! $post_ok ) {
+		// Membership plugins only narrow access: never show what Relevanssi's
+		// own status, password and private-post checks already hid.
+		return $post_ok;
+	}
+
 	$post_ok = wp_jv_prg_user_can_see_a_post( get_current_user_id(), $post_id );
 
 	return $post_ok;
