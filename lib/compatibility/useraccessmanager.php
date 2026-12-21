@@ -22,6 +22,12 @@ add_filter( 'relevanssi_post_ok', 'relevanssi_useraccessmanager_compatibility', 
  * otherwise false.
  */
 function relevanssi_useraccessmanager_compatibility( $post_ok, $post_id ) {
+	if ( ! $post_ok ) {
+		// Membership plugins only narrow access: never show what Relevanssi's
+		// own status, password and private-post checks already hid.
+		return $post_ok;
+	}
+
 	$status = relevanssi_get_post_status( $post_id );
 
 	if ( 'publish' === $status ) {

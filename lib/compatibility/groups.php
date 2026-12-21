@@ -24,6 +24,12 @@ add_filter( 'relevanssi_post_ok', 'relevanssi_groups_compatibility', 10, 2 );
  * otherwise false.
  */
 function relevanssi_groups_compatibility( $post_ok, $post_id ) {
+	if ( ! $post_ok ) {
+		// Membership plugins only narrow access: never show what Relevanssi's
+		// own status, password and private-post checks already hid.
+		return $post_ok;
+	}
+
 	$status = relevanssi_get_post_status( $post_id );
 
 	if ( 'publish' === $status ) {

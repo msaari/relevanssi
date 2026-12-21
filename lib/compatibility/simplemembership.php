@@ -22,6 +22,12 @@ add_filter( 'relevanssi_post_ok', 'relevanssi_simplemembership_compatibility', 1
  * otherwise false.
  */
 function relevanssi_simplemembership_compatibility( $post_ok, $post_id ) {
+	if ( ! $post_ok ) {
+		// Membership plugins only narrow access: never show what Relevanssi's
+		// own status, password and private-post checks already hid.
+		return $post_ok;
+	}
+
 	$access_ctrl = SwpmAccessControl::get_instance();
 	$post        = get_post( $post_id );
 	$post_ok     = $access_ctrl->can_i_read_post( $post );
