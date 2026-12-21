@@ -34,8 +34,8 @@ class TermBalanceTest extends PHPUnit\Framework\TestCase {
 		$this->assertSame( $weights, relevanssi_balance_search_results( $weights, 'ai expert', $context ) );
 		add_filter( 'relevanssi_term_balance_power', $power_filter, 10, 2 );
 		try {
-			$this->assertEquals( 2 * sqrt( 50 ), relevanssi_balance_search_results( $weights, 'ai expert', $context )[42], '', 1e-12 );
-			$this->assertEquals( 2 * sqrt( 50 ), relevanssi_balance_site_results( $weights, 2, $context )[42], '', 1e-12 );
+			$this->assertLessThan( 1e-12, abs( 2 * sqrt( 50 ) - relevanssi_balance_search_results( $weights, 'ai expert', $context )[42] ) );
+			$this->assertLessThan( 1e-12, abs( 2 * sqrt( 50 ) - relevanssi_balance_site_results( $weights, 2, $context )[42] ) );
 		} finally {
 			remove_filter( 'relevanssi_term_balance_power', $power_filter );
 		}
@@ -51,7 +51,7 @@ class TermBalanceTest extends PHPUnit\Framework\TestCase {
 	 * @param float $expected Expected GM/AM.
 	 */
 	public function test_balance_ratio( array $counts, float $expected ) {
-		$this->assertEquals( $expected, relevanssi_term_balance_ratio( $counts ), '', 1e-12 );
+		$this->assertLessThan( 1e-12, abs( $expected - relevanssi_term_balance_ratio( $counts ) ) );
 	}
 
 	/**
@@ -103,7 +103,7 @@ class TermBalanceTest extends PHPUnit\Framework\TestCase {
 		$actual  = relevanssi_apply_term_balance( $weights, $context, 2.0 );
 		$this->assertSame( $weights, relevanssi_apply_term_balance( $weights, $context ) );
 		$this->assertSame( array_keys( $weights ), array_keys( $actual ) );
-		$this->assertEquals( 200 / 51, $actual[42], '', 1e-12 );
+		$this->assertLessThan( 1e-12, abs( 200 / 51 - $actual[42] ) );
 		$this->assertSame( 10.0, $actual['u_7'] );
 		$this->assertSame( 20.0, $actual[99] );
 		$this->assertSame( 9.0, $actual[100] );

@@ -6,7 +6,6 @@
 require_once dirname( __DIR__, 2 ) . '/testing/fixtures/search-corpus.php';
 
 class SearchCorpusTest extends PHPUnit\Framework\TestCase {
-class SearchCorpusTest extends PHPUnit\Framework\TestCase {
 	public function test_corpus_repeats_and_keeps_anchors_across_sizes() {
 		$small = iterator_to_array( relevanssi_test_corpus_documents( 25 ) );
 		$large = iterator_to_array( relevanssi_test_corpus_documents( 1000 ) );

@@ -12,6 +12,7 @@
 	<testsuites>
 		<testsuite name="relevanssi">
 			<directory prefix="test-" suffix=".php">./tests/</directory>
+			<exclude>./tests/unit</exclude>
 		</testsuite>
 	</testsuites>
 </phpunit>

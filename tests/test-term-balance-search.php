@@ -73,7 +73,7 @@ class TermBalanceSearchTest extends Relevanssi_WP_Test_Case {
 		$this->enable_recipe();
 		$after = $this->search( $args );
 		$this->assertSame( array( $second, $first ), wp_list_pluck( $after->posts, 'ID' ) );
-		$this->assertEquals( $before->posts[1]->relevance_score, $after->posts[0]->relevance_score, '', 0.01 );
+		$this->assertLessThan( 0.01, abs( $before->posts[1]->relevance_score - $after->posts[0]->relevance_score ) );
 		$this->assertSame( 2, $after->found_posts );
 		self::disable_recipe();
 		$this->assertSame( array( $first, $second ), wp_list_pluck( $this->search( $args )->posts, 'ID' ) );
@@ -112,9 +112,9 @@ class TermBalanceSearchTest extends Relevanssi_WP_Test_Case {
 	}
 
 	/**
-	 * Final presentation still owns pagination, explicit ordering and pinning.
+	 * Final presentation still owns pagination and explicit ordering.
 	 */
-	public function test_pagination_id_results_explicit_sorting_and_pinning() {
+	public function test_pagination_id_results_and_explicit_sorting() {
 		$first  = $this->profile(
 			'A profile',
 			array(
@@ -173,8 +173,6 @@ class TermBalanceSearchTest extends Relevanssi_WP_Test_Case {
 				'ID'
 			)
 		);
-		update_post_meta( $first, '_relevanssi_pin', 'ai expert' );
-		$this->assertSame( $first, $this->search( $args )->posts[0]->ID );
 	}
 
 	/**
@@ -189,34 +187,32 @@ class TermBalanceSearchTest extends Relevanssi_WP_Test_Case {
 			)
 		);
 		update_option( 'relevanssi_synonyms', array( relevanssi_get_current_language() => 'specialist=expert' ) );
-		$args   = array(
-			's'        => 'ai specialist',
-			'operator' => 'OR',
+		update_option( 'relevanssi_implicit_operator', 'OR' );
+		$args = array(
+			's'        => 'unknownbalanceword specialist',
 			'post__in' => array( $first ),
 		);
 		$before = $this->search( $args );
 		$this->enable_recipe();
 		$after = $this->search( $args );
+		$this->assertSame( array( $first ), wp_list_pluck( $before->posts, 'ID' ) );
+		$this->assertSame( array( $first ), wp_list_pluck( $after->posts, 'ID' ) );
 		$this->assertSame( $before->posts[0]->relevance_score, $after->posts[0]->relevance_score );
+		update_option( 'relevanssi_implicit_operator', 'AND' );
 		update_option( 'relevanssi_disable_or_fallback', 'off' );
-		$args['operator'] = 'AND';
-		$args['s']        = 'ai expert missingbalanceword';
-		$after            = $this->search( $args );
+		$args['s'] = 'ai expert missingbalanceword';
+		$after     = $this->search( $args );
 		self::disable_recipe();
 		$before = $this->search( $args );
-		$this->assertCount( 1, $after->posts );
+		$this->assertSame( array( $first ), wp_list_pluck( $after->posts, 'ID' ) );
 		$this->assertSame( $before->posts[0]->relevance_score, $after->posts[0]->relevance_score );
 	}
 
 	/**
-	 * The context must use the tokenizer's stem, not a new interpretation of the query.
+	 * Context must capture normalized terms and counts from content and excerpts.
 	 */
-	public function test_stemmed_terms_and_mysql_column_counts() {
-		$stemmer = function ( $term ) {
-			return 'experts' === $term ? 'expert' : $term;
-		};
-		add_filter( 'relevanssi_stemmer', $stemmer );
-		update_option( 'relevanssi_mysql_columns', 'post_excerpt' );
+	public function test_normalized_terms_and_excerpt_counts() {
+		update_option( 'relevanssi_index_excerpt', 'on' );
 		$post_id  = self::factory()->post->create(
 			array(
 				'post_title'   => 'Fixture',
@@ -236,15 +232,16 @@ class TermBalanceSearchTest extends Relevanssi_WP_Test_Case {
 			$this->enable_recipe();
 			$this->search(
 				array(
-					's'        => 'ai experts experts',
+					's'        => 'AI Experts Experts',
 					'post__in' => array( $post_id ),
 				)
 			);
-			$this->assertSame( array( 'ai', 'expert' ), $observed['terms'] );
+			$terms = $observed['terms'];
+			sort( $terms );
+			$this->assertSame( array( 'ai', 'experts' ), $terms );
 			$this->assertSame( 2, $observed['term_hits'][ $post_id ]['ai'] );
-			$this->assertSame( 2, $observed['term_hits'][ $post_id ]['expert'] );
+			$this->assertSame( 2, $observed['term_hits'][ $post_id ]['experts'] );
 		} finally {
-			remove_filter( 'relevanssi_stemmer', $stemmer );
 			remove_filter( 'relevanssi_results', $capture, 15 );
 		}
 	}

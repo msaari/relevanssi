@@ -3,4 +3,6 @@
  * Load PHP helpers for database-free tests.
  */
 
-require_once __DIR__ . '/fixtures/search-corpus.php';
+require_once dirname( __DIR__ ) . '/lib/search.php';
+require_once dirname( __DIR__ ) . '/lib/term-balance.php';
+require_once dirname( __DIR__ ) . '/lib/utils.php';

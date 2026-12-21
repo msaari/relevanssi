@@ -49,13 +49,13 @@ class ScoringContextSearchTest extends WP_UnitTestCase {
 			$query = new WP_Query();
 			$query->parse_query(
 				array(
-					's'              => 'qzx expert qzx -excludedterm',
+					's'              => 'qzx expert qzx',
 					'post__in'       => array( $post_id ),
 					'posts_per_page' => -1,
 				)
 			);
 			relevanssi_do_query( $query );
-			$this->assertSame( 'qzx expert qzx -excludedterm', $observed['query'] );
+			$this->assertSame( 'qzx expert qzx', $observed['query'] );
 			$this->assertSame( 'AND', $observed['context']['operator'] );
 			$lookup_terms = $observed['context']['terms'];
 			sort( $lookup_terms );

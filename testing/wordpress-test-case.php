@@ -22,8 +22,12 @@ trait Relevanssi_Legacy_Fixture_Hooks {
 
 if ( method_exists( 'WP_UnitTestCase', 'set_up' ) ) {
 	abstract class Relevanssi_WP_Test_Case extends WP_UnitTestCase {}
+	abstract class Relevanssi_WP_Ajax_Test_Case extends WP_Ajax_UnitTestCase {}
 } else {
 	abstract class Relevanssi_WP_Test_Case extends WP_UnitTestCase {
+		use Relevanssi_Legacy_Fixture_Hooks;
+	}
+	abstract class Relevanssi_WP_Ajax_Test_Case extends WP_Ajax_UnitTestCase {
 		use Relevanssi_Legacy_Fixture_Hooks;
 	}
 }
