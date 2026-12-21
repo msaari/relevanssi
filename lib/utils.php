@@ -1728,6 +1728,30 @@ function relevanssi_user_agent_is_bot(): bool {
 }
 
 /**
+ * The 'relation' parameter in WP_Date_Query can be used for SQL injection.
+ *
+ * This function makes sure each "relation" value in the query set is either OR
+ * or AND. If the value is something else, it's set to OR.
+ *
+ * @param array &$queries The date query set, passed as reference.
+ */
+function relevanssi_validate_date_query_relation( array &$queries ) {
+	array_walk_recursive(
+		$queries,
+		function (
+			&$v,
+			$k
+		) {
+			if ( 'relation' === $k ) {
+				if ( ! in_array( strtolower( $v ), array( 'and', 'or' ), true ) ) {
+					$v = 'OR';
+				}
+			}
+		}
+	);
+}
+
+/**
  * Validates that the parameter is a valid taxonomy type.
  *
  * @param string $taxonomy The taxonomy to validate.
