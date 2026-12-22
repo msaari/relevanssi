@@ -128,6 +128,8 @@ Each document database is full of useless words. All the little words that appea
 * John Calahan for extensive 4.0 beta testing.
 
 == Changelog ==
+* Security: A workaround for WordPress vulnerability related to shortcodes in search forms.
+
 = 4.28.11 =
 * Security: Relevanssi now has tighter controls for membership plugins; in some cases private posts or drafts could show up in the search results with some membership plugins.
 * Security: Block unauthorized access to indexed custom field names.

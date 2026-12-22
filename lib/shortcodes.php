@@ -109,6 +109,7 @@ function relevanssi_noindex_shortcode_indexing() {
  */
 function relevanssi_search_form( $atts, $modal_context = false ) {
 	$form = get_search_form( false );
+	$form = str_replace( array( '[', ']' ), array( '&#91;', '&#93;' ), $form );
 	if ( is_array( $atts ) ) {
 		$additional_fields = array();
 		foreach ( $atts as $key => $value ) {
