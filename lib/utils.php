@@ -1335,6 +1335,7 @@ function relevanssi_stripos( $haystack, $needle, int $offset = 0 ) {
 		return false;
 	}
 
+	$pos = false;
 	if ( preg_match( '/[\?\*]/', $needle ) ) {
 		// There's a ? or an * in the string, which means it's a wildcard search
 		// query (a Premium feature) and requires some extra steps.
@@ -1778,5 +1779,5 @@ function relevanssi_unique_id( string $prefix = '' ): string {
 	}
 
 	static $id = 0;
-	return $prefix . ++$id;
+	return $prefix . ( ++$id );
 }
